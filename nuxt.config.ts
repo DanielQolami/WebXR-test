@@ -1,21 +1,8 @@
 export default defineNuxtConfig({
-  modules: ["@tresjs/nuxt"],
-
-  css: ["~/assets/css/main.css"],
+  modules: ["@tresjs/nuxt", "@nuxt/eslint"],
 
   devtools: {
     enabled: true,
-  },
-
-  devServer: {
-    host: "0.0.0.0",
-    port: 2030,
-  },
-
-  compatibilityDate: "2026-07-23",
-
-  typescript: {
-    typeCheck: true,
   },
 
   app: {
@@ -30,7 +17,7 @@ export default defineNuxtConfig({
         {
           name: "viewport",
           content:
-            "width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover",
+            "width=device-width, initial-scale=1, viewport-fit=cover",
         },
         {
           name: "theme-color",
@@ -40,12 +27,32 @@ export default defineNuxtConfig({
     },
   },
 
+  css: ["~/assets/css/main.css"],
+
   // The default permissions-policy allowlist is self. Keeping it explicit
   // also makes accidental reverse-proxy/header regressions easier to spot.
   routeRules: {
     "/**": {
       headers: {
         "Permissions-Policy": "xr-spatial-tracking=(self)",
+      },
+    },
+  },
+
+  devServer: {
+    host: "0.0.0.0",
+    port: 2030,
+  },
+
+  compatibilityDate: "2026-07-23",
+
+  eslint: {
+    config: {
+      stylistic: {
+        braceStyle: "stroustrup",
+        commaDangle: "always-multiline",
+        quotes: "double",
+        semi: true,
       },
     },
   },

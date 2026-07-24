@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import ArExperience from "~/components/ar/ArExperience.vue";
+import { ArExperience } from "~/features/ar";
 
 useSeoMeta({
   title: "TresJS WebXR AR placement example",
@@ -9,9 +9,11 @@ useSeoMeta({
 </script>
 
 <template>
-  <main class="page-shell">
-    <section class="hero-copy">
-      <p class="eyebrow">Nuxt 4 · TresJS · native WebXR</p>
+  <main :class="$style.pageShell">
+    <section :class="$style.hero">
+      <p :class="$style.eyebrow">
+        Nuxt 4 · TresJS · native WebXR
+      </p>
 
       <h1>Place and rotate a 3D object on a real surface</h1>
 
@@ -32,10 +34,15 @@ useSeoMeta({
       :model-height="1.68"
     />
 
-    <section class="implementation-notes" aria-labelledby="notes-title">
-      <h2 id="notes-title">What this starter deliberately does</h2>
+    <section
+      :class="$style.implementationNotes"
+      aria-labelledby="notes-title"
+    >
+      <h2 id="notes-title">
+        What this starter deliberately does
+      </h2>
 
-      <div class="notes-grid">
+      <div :class="$style.notesGrid">
         <article>
           <h3>TresJS owns rendering</h3>
           <p>
@@ -64,3 +71,91 @@ useSeoMeta({
     </section>
   </main>
 </template>
+
+<style module>
+.pageShell {
+  width: min(1180px, calc(100% - 2rem));
+  margin: 0 auto;
+  padding: clamp(2rem, 5vw, 5.5rem) 0 5rem;
+}
+
+.hero {
+  width: min(780px, 100%);
+  margin-bottom: clamp(2rem, 5vw, 4rem);
+}
+
+.eyebrow {
+  margin: 0 0 1rem;
+  color: #75f3c8;
+  font-size: 0.78rem;
+  font-weight: 760;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+}
+
+.hero h1 {
+  max-width: 12ch;
+  margin: 0 0 1.25rem;
+  font-size: clamp(2.4rem, 7vw, 5.7rem);
+  line-height: 0.98;
+  letter-spacing: -0.055em;
+}
+
+.hero > p:last-child {
+  max-width: 62ch;
+  margin: 0;
+  color: #aab8cb;
+  font-size: clamp(1rem, 2vw, 1.2rem);
+  line-height: 1.7;
+}
+
+.implementationNotes {
+  padding: clamp(3.5rem, 8vw, 7rem) 0 0;
+}
+
+.implementationNotes h2 {
+  margin: 0 0 1.5rem;
+  font-size: clamp(1.6rem, 4vw, 2.6rem);
+  letter-spacing: -0.035em;
+}
+
+.notesGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.notesGrid article {
+  min-height: 13rem;
+  padding: 1.35rem;
+  border: 1px solid rgb(255 255 255 / 9%);
+  border-radius: 1.1rem;
+  background: rgb(255 255 255 / 3%);
+}
+
+.notesGrid h3 {
+  margin: 0 0 0.7rem;
+  font-size: 1rem;
+}
+
+.notesGrid p {
+  margin: 0;
+  color: #93a3b8;
+  line-height: 1.65;
+}
+
+@media (max-width: 760px) {
+  .pageShell {
+    width: min(100% - 1rem, 1180px);
+    padding-top: 1.5rem;
+  }
+
+  .notesGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .notesGrid article {
+    min-height: auto;
+  }
+}
+</style>

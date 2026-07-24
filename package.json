@@ -2,24 +2,33 @@
   "name": "nuxt-tres-webxr-ar",
   "type": "module",
   "private": true,
+  "packageManager": "pnpm@11.16.0",
+  "engines": {
+    "node": "^22.19.0 || ^24.11.0 || >=26.0.0",
+    "pnpm": "^11.0.0"
+  },
   "scripts": {
     "build": "nuxt build",
     "dev": "nuxt dev",
+    "dev:ar": "nuxt dev --tunnel --qr",
     "generate": "nuxt generate",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "postinstall": "nuxt prepare",
     "preview": "nuxt preview",
     "typecheck": "nuxt typecheck",
-    "postinstall": "nuxt prepare",
-    "dev:ar": "nuxt dev --tunnel --qr"
+    "verify": "pnpm lint && pnpm typecheck && pnpm build"
   },
   "dependencies": {
     "@tresjs/nuxt": "^5.6.3",
     "nuxt": "^4.5.0",
-    "three": "^0.185.1",
-    "vue-router": "^5.2.0"
+    "three": "^0.185.1"
   },
   "devDependencies": {
+    "@nuxt/eslint": "^1.16.0",
     "@types/three": "^0.185.0",
     "@types/webxr": "^0.5.24",
+    "eslint": "^10.7.0",
     "typescript": "^5.9.0",
     "vue-tsc": "^3.0.0"
   }

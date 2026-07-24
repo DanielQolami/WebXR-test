@@ -20,14 +20,16 @@ $vue-nuxt
 
 - Package manager: pnpm 11.
 - Framework: Nuxt 4, Vue 3, and strict TypeScript.
-- UI and styling: Nuxt UI 4, Tailwind CSS 4, CSS Modules, and `cn()` for class merging.
-- State and data: Pinia for shared client state, TanStack Vue Query for server state, and the injected `$api` client for app HTTP requests.
-- Cross-cutting systems: Nuxt i18n, `@tresjs/nuxt`, native `@nuxtjs/seo`, native `@vite-pwa/nuxt`, Nuxt Image and Graphify.
-- Verification scripts: `pnpm lint`, `pnpm typecheck`, and `NODE_OPTIONS=--max-old-space-size=6144 pnpm build`. No project test script is currently declared.
+- Rendering: `@tresjs/nuxt`, Three.js, and the native WebXR API.
+- UI and styling: semantic Vue templates, global design tokens/resets, and SFC CSS Modules. No component or utility-CSS framework is installed.
+- State and data: feature-local Vue Composition API state. No Pinia, TanStack Query, API client, or remote server state is present.
+- Cross-cutting systems: Nuxt-native metadata and route headers. No i18n, SEO module, PWA, Nuxt Image, analytics, or device-telemetry integration is installed.
+- Verification scripts: `pnpm lint`, `pnpm typecheck`, `pnpm build`, and the aggregate `pnpm verify`. No project test script is currently declared.
 
 ## graphify
 
-This project has a knowledge graph at graphify-out/ with god nodes, community structure, and cross-file relationships.
+The Graphify skill is available, but this repository does not currently contain
+an initialized `graphify-out/graph.json`.
 
 When the user types `/graphify`, use the installed graphify skill or instructions before doing anything else.
 
@@ -36,7 +38,7 @@ Rules:
 - Dirty graphify-out/ files are expected after hooks or incremental updates; dirty graph files are not a reason to skip graphify. Only skip graphify if the task is about stale or incorrect graph output, or the user explicitly says not to use it.
 - If graphify-out/wiki/index.md exists, use it for broad navigation instead of raw source browsing.
 - Read graphify-out/GRAPH_REPORT.md only for broad architecture review or when query/path/explain do not surface enough context.
-- After modifying code, run `graphify update .` to keep the graph current (AST-only, no API cost).
+- After modifying code, run `graphify update .` only when a graph is already initialized. Do not create or commit Graphify output unless the user requests it.
 
 ## Architecture guardrails
 
