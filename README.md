@@ -46,7 +46,7 @@ that boundary.
 For the complete demo profile:
 
 ```bash
-pnpm add "nuxt@>=4.0.0" "three@>=0.185.1" \
+pnpm add "nuxt@>=4.0.0" "defu@>=6.1.7" "three@>=0.185.1" \
   "@tresjs/core@>=5.8.3" "@tresjs/nuxt@>=5.6.3" \
   "@google/model-viewer@>=4.3.1" "mind-ar@>=1.2.5" \
   "@ar-js-org/ar.js@>=3.4.8" "locar@>=0.2.3"
@@ -90,9 +90,9 @@ const model = {
 </template>
 ```
 
-A model-viewer-only project can disable WebXR and omit Three.js, TresJS, and
-every camera engine. Optional-engine modules are client-only lazy chunks and
-are not evaluated during SSR.
+A model-viewer-only project installs Nuxt, defu, and model-viewer, can disable
+WebXR, and can omit Three.js, TresJS, and every camera engine. Optional-engine
+modules are client-only lazy chunks and are not evaluated during SSR.
 
 ## Documentation
 

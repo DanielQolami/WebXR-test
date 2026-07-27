@@ -9,6 +9,7 @@ These are inclusive lower bounds with no maximum pin:
 | Integration | Package | Supported range |
 | --- | --- | --- |
 | Framework | `nuxt` | `>=4.0.0` |
+| Module configuration merging | `defu` | `>=6.1.7` |
 | Three.js/WebXR | `three` | `>=0.185.1` |
 | TresJS core | `@tresjs/core` | `>=5.8.3` |
 | TresJS Nuxt | `@tresjs/nuxt` | `>=5.6.3` |
@@ -23,6 +24,7 @@ Install specifications should remain quoted, for example:
 
 ```bash
 pnpm add "@google/model-viewer@>=4.3.1"
+pnpm add "defu@>=6.1.7"
 pnpm add "three@>=0.185.1" "@tresjs/core@>=5.8.3" "@tresjs/nuxt@>=5.6.3"
 pnpm add "@ar-js-org/ar.js@>=3.4.8"
 pnpm add -D "sharp@>=0.35.3" "@webarkit/nft-marker-creator-app@>=0.4.0"
@@ -39,6 +41,7 @@ This table is informational. It records the repository lockfile inspected on 202
 | Package | Last verified resolution |
 | --- | --- |
 | `nuxt` | `4.5.0` |
+| `defu` | `6.1.7` |
 | `three` | `0.185.1` |
 | `@tresjs/core` | `5.8.3` |
 | `@tresjs/nuxt` | `5.6.3` |

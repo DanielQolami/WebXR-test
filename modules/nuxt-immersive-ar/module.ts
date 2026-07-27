@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { dirname, join, parse } from "node:path";
 import { pathToFileURL } from "node:url";
+import { defu } from "defu";
 import {
   addComponent,
   addImports,
@@ -89,6 +90,20 @@ interface RuntimeComponentDefinition {
   name: string;
   path: string;
 }
+
+/** Provides one typed source of truth for Nuxt and explicit option normalization. */
+const defaultModuleOptions = {
+  engines: {
+    webxr: true,
+    modelViewer: "auto",
+    mindAr: "auto",
+    arJs: "auto",
+    locAr: "auto",
+  },
+  features: "auto",
+  permissionsPolicy: "merge-self",
+  debug: false,
+} satisfies NuxtImmersiveArModuleOptions;
 
 /** Narrows parsed JSON to an object before reading package metadata. */
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -550,19 +565,9 @@ const nuxtImmersiveArModule = defineNuxtModule<NuxtImmersiveArModuleOptions>({
       nuxt: ">=4.0.0",
     },
   },
-  defaults: {
-    engines: {
-      webxr: true,
-      modelViewer: "auto",
-      mindAr: "auto",
-      arJs: "auto",
-      locAr: "auto",
-    },
-    features: "auto",
-    permissionsPolicy: "merge-self",
-    debug: false,
-  },
+  defaults: defaultModuleOptions,
   async setup(options, nuxt) {
+    const resolvedOptions = defu(options, defaultModuleOptions);
     const resolver = createResolver(import.meta.url);
     const applicationRoot = directoryToURL(nuxt.options.rootDir);
     const resolutionRoots = [applicationRoot];
@@ -577,25 +582,25 @@ const nuxtImmersiveArModule = defineNuxtModule<NuxtImmersiveArModuleOptions>({
 
     const [modelViewer, mindAr, arJs, locAr, three, tresCore] = await Promise.all([
       resolveOptionalEngine(
-        options.engines?.modelViewer ?? "auto",
+        resolvedOptions.engines.modelViewer,
         enginePackages.modelViewer.packageName,
         enginePackages.modelViewer.minimumVersion,
         resolutionRoots,
       ),
       resolveOptionalEngine(
-        options.engines?.mindAr ?? "auto",
+        resolvedOptions.engines.mindAr,
         enginePackages.mindAr.packageName,
         enginePackages.mindAr.minimumVersion,
         resolutionRoots,
       ),
       resolveOptionalEngine(
-        options.engines?.arJs ?? "auto",
+        resolvedOptions.engines.arJs,
         enginePackages.arJs.packageName,
         enginePackages.arJs.minimumVersion,
         resolutionRoots,
       ),
       resolveOptionalEngine(
-        options.engines?.locAr ?? "auto",
+        resolvedOptions.engines.locAr,
         enginePackages.locAr.packageName,
         enginePackages.locAr.minimumVersion,
         resolutionRoots,
@@ -613,7 +618,7 @@ const nuxtImmersiveArModule = defineNuxtModule<NuxtImmersiveArModuleOptions>({
     const resolvedMindAr = requireApplicationThree("MindAR", mindAr, three);
     const resolvedArJs = requireApplicationThree("AR.js", arJs, three);
     const resolvedLocAr = requireApplicationThree("LocAR", locAr, three);
-    const webxrEnabled = options.engines?.webxr ?? true;
+    const webxrEnabled = resolvedOptions.engines.webxr;
 
     if (
       webxrEnabled &&
@@ -659,10 +664,10 @@ const nuxtImmersiveArModule = defineNuxtModule<NuxtImmersiveArModuleOptions>({
         locAr: resolvedLocAr,
       },
       features: [],
-      debug: options.debug ?? false,
+      debug: resolvedOptions.debug,
     };
     runtimeConfig.features = resolveFeatures(
-      options.features ?? "auto",
+      resolvedOptions.features,
       runtimeConfig,
       hasTresPreview,
     );
@@ -887,23 +892,29 @@ const nuxtImmersiveArModule = defineNuxtModule<NuxtImmersiveArModuleOptions>({
       registerComponent(resolver, featureComponents[feature]);
     }
 
-    if (options.permissionsPolicy === "merge-self") {
+    if (resolvedOptions.permissionsPolicy === "merge-self") {
       const routeRules = nuxt.options.nitro.routeRules ?? {};
       const routeRule = routeRules["/**"] ?? {};
-      const headers = { ...(routeRule.headers ?? {}) };
-      const existingHeaderKey = Object.keys(headers).find(
+      const existingHeaders = routeRule.headers ?? {};
+      const existingHeaderKey = Object.keys(existingHeaders).find(
         name => name.toLowerCase() === "permissions-policy",
       );
       const headerKey = existingHeaderKey ?? "Permissions-Policy";
-      const existingHeader = headers[headerKey];
+      const existingHeader = existingHeaders[headerKey];
 
       if (existingHeader === undefined || typeof existingHeader === "string") {
-        headers[headerKey] = mergePermissionsPolicy(existingHeader);
-        routeRules["/**"] = {
-          ...routeRule,
-          headers,
-        };
-        nuxt.options.nitro.routeRules = routeRules;
+        const mergedRouteRule = defu(
+          {
+            headers: {
+              [headerKey]: mergePermissionsPolicy(existingHeader),
+            },
+          },
+          routeRule,
+        );
+        nuxt.options.nitro.routeRules = defu(
+          { "/**": mergedRouteRule },
+          routeRules,
+        );
       }
     }
 

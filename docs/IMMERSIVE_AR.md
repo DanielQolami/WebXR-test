@@ -11,10 +11,10 @@ The module is intentionally Nuxt-specific. Copy the whole module into another Nu
 
 Use quoted open lower-bound ranges. Higher versions are allowed; the consuming application's lockfile records the exact resolution.
 
-Every consuming project needs Nuxt 4:
+Every consuming project needs Nuxt 4 and the module's configuration merger:
 
 ```bash
-pnpm add "nuxt@>=4.0.0"
+pnpm add "nuxt@>=4.0.0" "defu@>=6.1.7"
 ```
 
 For native WebXR and the centered TresJS preview/`NuxtArRoom`:
@@ -45,7 +45,7 @@ pnpm add -D \
   "@webarkit/nft-marker-creator-app@>=0.4.0"
 ```
 
-A model-viewer-only project installs only Nuxt and model-viewer, disables WebXR and all camera engines, and uses `NuxtArModelViewer` or `NuxtArImmersiveAr`. It does not need Three.js or TresJS. See [example 3](./EXAMPLES.md#3-model-viewer-only-nuxt-installation).
+A model-viewer-only project installs only Nuxt, defu, and model-viewer, disables WebXR and all camera engines, and uses `NuxtArModelViewer` or `NuxtArImmersiveAr`. It does not need Three.js or TresJS. See [example 3](./EXAMPLES.md#3-model-viewer-only-nuxt-installation).
 
 ## Copy and register the module
 

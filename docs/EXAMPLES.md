@@ -133,7 +133,7 @@ The width-only example is exactly 2.1 m wide. Multiple dimensions form a maximum
 Copy `modules/nuxt-immersive-ar` into the consuming Nuxt 4 project, then install only Nuxt and model-viewer with open lower bounds:
 
 ```bash
-pnpm add "nuxt@>=4.0.0" "@google/model-viewer@>=4.3.1"
+pnpm add "nuxt@>=4.0.0" "defu@>=6.1.7" "@google/model-viewer@>=4.3.1"
 ```
 
 Do not install TresJS, Three.js, MindAR, AR.js, or LocAR for this profile. Disable WebXR explicitly because its native adapter requires Three.js.
