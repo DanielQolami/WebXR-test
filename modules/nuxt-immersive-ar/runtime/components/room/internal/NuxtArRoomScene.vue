@@ -37,6 +37,12 @@ const emit = defineEmits<{
   error: [error: unknown];
 }>();
 
+/**
+ * Keeps close room-scale geometry inside both the preview and WebXR frustum.
+ * A bounds-derived near plane can grow to nearly a metre for human-scale assets.
+ */
+const ROOM_CAMERA_NEAR_METRES = 0.01;
+
 defineSlots<{
   model?: (props: ArModelSlotProps) => unknown;
 }>();
@@ -78,9 +84,6 @@ const desktopCameraPosition = computed(() => {
 
   return new Vector3(0, 0, Math.max(distance, 0.1));
 });
-const cameraNear = computed(() =>
-  Math.max(0.001, desktopCameraPosition.value.z - previewBoundsRadius.value * 2.5),
-);
 const cameraFar = computed(() =>
   Math.max(10, desktopCameraPosition.value.z + previewBoundsRadius.value * 5),
 );
@@ -313,7 +316,7 @@ defineExpose({
   <TresPerspectiveCamera
     :position="desktopCameraPosition"
     :fov="42"
-    :near="cameraNear"
+    :near="ROOM_CAMERA_NEAR_METRES"
     :far="cameraFar"
   />
 

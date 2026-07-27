@@ -120,6 +120,8 @@ Descriptor loading displays an accessible, reduced-motion-safe spinner in both t
 
 The descriptor-driven GLB is centered from its bounds for inline preview and shifted to a bottom-center floor transform for placement. Custom/animated slot content owns its graph and should call `recomputeBounds()`/`recenter()` after meaningful changes.
 
+Room's shared TresJS/WebXR camera uses a `0.01 m` near plane so human-scale geometry remains visible when it is close to, but still outside, the viewer. Three.js propagates that camera range to the active WebXR render state. While hit testing has no horizontal result, Room keeps a gaze-relative model preview visible and withholds the placement reticle until a real surface pose exists. Physically crossing inside a normal one-sided mesh still exposes its authored interior/back-face behavior; Room does not rewrite asset materials.
+
 Room's native binding consumes `sessionInit`, `requiredFeatures`, `optionalFeatures`, `depthSensing`, `referenceSpaceType`, and `hitTestOptions`; the DOM-overlay root and Tres renderer/scene/camera remain Room-owned invariants. Use `NuxtArImmersiveAr` with `NuxtArWebXr`, or the raw adapter directly, when every WebXR listener/configure hook and handle must pass through unchanged.
 
 #### `NuxtArModel` dimensions and floor offset

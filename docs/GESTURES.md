@@ -117,6 +117,8 @@ These are transform alternatives, not a complete placement UI. Add semantic butt
 
 For `NuxtArRoom`, the default overlay maps tap to placement, one pointer to yaw, pinch to scale, and two pointers to horizontal translation. Set `gestures.twoPointerPan` to `"rotate"` when a two-finger left/right slide should rotate instead. The built-in Reset size button appears when WebXR's object scale differs from `1` and resets both the Three.js transform and the gesture classifier's cumulative scale.
 
+Room uses a `0.01 m` near plane for its shared TresJS/WebXR camera. This keeps a correctly placed model rendered when the viewer approaches much closer than the bounds-framed desktop camera distance. Before hit testing finds a horizontal surface, the model remains centered in front of the viewer as a scanning preview and the placement reticle stays hidden; a reticle is shown only for a real placeable pose. Crossing the physical camera through a one-sided mesh is different from near-plane clipping and can reveal the asset's interior. Do not force every material to render both sides as a clipping workaround.
+
 Set `allowRotationAfterPlacement` to false to accept preview yaw before placement and reject pointer, pen, touch, and keyboard rotation after the first placement. Reposition resets the placement transform and permits orientation for the next placement. Translation and scaling remain available; use `translationSpeed: 0` plus `minimumScale: 1`/`maximumScale: 1`, or a custom action slot, when a fully immutable placed object is required.
 
 A custom button can use the exposed specialized controller:

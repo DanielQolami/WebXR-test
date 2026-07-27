@@ -937,7 +937,7 @@ function getStatusContent(
       return {
         title: "Move slowly over a table",
         body:
-          "The model stays centered while you aim at a well-lit horizontal surface.",
+          "The model stays centered while you scan. The placement circle appears after a well-lit horizontal surface is detected.",
       };
     }
     case "previewing": {

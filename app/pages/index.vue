@@ -12,7 +12,7 @@ const matildaModel = {
 useSeoMeta({
   title: "TresJS WebXR AR placement example",
   description:
-    "Learn WebXR hit testing, anchors, and touch rotation in a Nuxt 4 and TresJS application.",
+    "Learn WebXR hit testing, anchors, and touch manipulation in a Nuxt 4 and TresJS application.",
 });
 </script>
 
@@ -27,8 +27,9 @@ useSeoMeta({
 
       <p>
         Open AR and move the phone until a horizontal surface is detected. In
-        WebXR, slide two fingers left or right to rotate, then tap to place;
-        Quick Look and Scene Viewer provide their own native gestures.
+        WebXR, drag with one finger to rotate before placement, pinch to resize,
+        use two fingers to move, then tap to place; Quick Look and Scene Viewer
+        provide their own native gestures.
       </p>
     </section>
 
@@ -43,7 +44,6 @@ useSeoMeta({
         dampingFactor: 0.08,
         enablePan: false,
       }"
-      :gestures="{ twoPointerPan: 'rotate' }"
       :allow-rotation-after-placement="false"
     />
 
