@@ -44,5 +44,6 @@ export type {
   NuxtArModelLoadingSlotProps,
   NuxtArModelPlacementOffset,
   NuxtArOrbitControlsOptions,
+  NuxtArStartupPreview,
   NuxtArTwoPointerPanAction,
 } from "./model";

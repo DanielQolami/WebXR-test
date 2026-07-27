@@ -42,6 +42,11 @@ const model = {
   alt: "A brass table lamp",
   realWorldHeight: 0.62,
   placementOffset: { y: -0.015 },
+  startupPreview: {
+    screenX: 0.5,
+    screenY: 0.7,
+    modelAnchor: "bottom",
+  },
 } satisfies NuxtArModel;
 
 const orbitControls = {
@@ -64,7 +69,7 @@ const gestures = {
   minimumScale: 0.5,
   maximumScale: 2.25,
   scaleStep: 0.1,
-  twoPointerPan: "rotate",
+  twoPointerPan: "translate",
   wheelZoom: true,
   capturePointer: true,
 };
@@ -75,7 +80,9 @@ const gestures = {
     :model="model"
     :orbit-controls="orbitControls"
     :gestures="gestures"
-    :allow-rotation-after-placement="false"
+    :allow-rotation-after-placement="true"
+    :allow-scale-after-placement="false"
+    :allow-translation-after-placement="false"
   />
 
   <NuxtArRoom
@@ -86,7 +93,7 @@ const gestures = {
 </template>
 ```
 
-`NuxtArPreview` exposes `recenter()` and `recomputeBounds()` for animated or programmatically changed models. `NuxtArRoom` exposes the same two methods.
+`NuxtArPreview` exposes `recenter()` and `recomputeBounds()` for animated or programmatically changed models. `NuxtArRoom` exposes the same two methods. Their Recenter action is hidden at the bounds-framed home pose, appears after orbit, pan, or dolly input, and disappears after reset or reframing. Listen for `preview-transform-change` or read exposed `isPreviewTransformed` when custom controls need the same state.
 
 Both components display a loading spinner for descriptor GLBs. Replace it without losing state or accessibility metadata:
 
@@ -104,7 +111,40 @@ Both components display a loading spinner for descriptor GLBs. Replace it withou
 
 For an asynchronous custom `model` slot, bind `:model-loading="isCustomModelLoading"`. `NuxtArPreview` also accepts `:loading-ui="false"` when an application wants the reactive/exposed state without built-in presentation.
 
-With `twoPointerPan: "rotate"`, a two-finger horizontal slide produces yaw while pinch still changes scale. Setting `allowRotationAfterPlacement` to false accepts rotation while scanning/previewing and locks it after the first tap. Reposition clears the lock state for the next placement. The built-in Reset size action appears when WebXR scale differs from the descriptor-authored size.
+All three post-placement transforms are locked by default. Set `allowRotationAfterPlacement`, `allowScaleAfterPlacement`, or `allowTranslationAfterPlacement` independently when a placed WebXR object should remain editable. Reposition clears the placement transform and gesture classifier, then permits pre-placement adjustment again. The built-in Reset size action appears when WebXR scale differs from the descriptor-authored size, except while placed scale is locked.
+
+### Customize the preview surface
+
+Normal Vue `class` and `style` attributes reach the root of both preview components. Use the stable CSS variables from a CSS Module rather than targeting internal generated class names:
+
+```vue
+<script setup lang="ts">
+import type { NuxtArModel } from "#nuxt-immersive-ar";
+
+defineProps<{ model: NuxtArModel }>();
+</script>
+
+<template>
+  <NuxtArRoom
+    :class="$style.customPreview"
+    :model="model"
+  />
+</template>
+
+<style module>
+.customPreview {
+  --nuxt-ar-preview-background: linear-gradient(145deg, #16243b, #070b12);
+  --nuxt-ar-preview-border-color: #75f3c8;
+  --nuxt-ar-preview-border-width: 2px;
+  --nuxt-ar-preview-border-style: solid;
+  --nuxt-ar-preview-border-radius: 0.9rem;
+  --nuxt-ar-preview-box-shadow: 0 1.5rem 4rem rgb(0 0 0 / 35%);
+  --nuxt-ar-preview-min-height: 32rem;
+}
+</style>
+```
+
+The TresJS canvas is transparent, so solid colors and gradients remain visible. Use the status, actions, model, and loading slots—or `NuxtArImmersiveAr` headlessly—when the complete presentation must be replaced.
 
 ### Width, depth, and multi-axis constraints
 
@@ -124,9 +164,20 @@ const fittedModel = {
   realWorldHeight: 1.8,
   realWorldDepth: 0.55,
 } satisfies NuxtArModel;
+
+const tallFloorModel = {
+  src: "/models/person.glb",
+  alt: "A full-height person",
+  realWorldHeight: 1.68,
+  startupPreview: {
+    screenX: 0.5,
+    screenY: 0.7,
+    modelAnchor: "bottom",
+  },
+} satisfies NuxtArModel;
 ```
 
-The width-only example is exactly 2.1 m wide. Multiple dimensions form a maximum box and preserve aspect ratio, so the model fits every constraint rather than being stretched independently. `placementOffset.y` adjusts the bottom-centre contact pivot; use small values to correct asset geometry, not to replace surface hit testing.
+The width-only example is exactly 2.1 m wide. Multiple dimensions form a maximum box and preserve aspect ratio, so the model fits every constraint rather than being stretched independently. `placementOffset.y` adjusts the bottom-centre contact pivot; use small values to correct asset geometry, not to replace surface hit testing. The tall model aligns its bottom at 70% of the viewport height only while WebXR searches for a surface. A real hit remains attached to the detected surface and reticle.
 
 ## 3. Model-viewer-only Nuxt installation
 

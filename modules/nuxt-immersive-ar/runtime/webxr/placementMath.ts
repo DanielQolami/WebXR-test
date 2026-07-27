@@ -1,5 +1,6 @@
 import type { Quaternion } from "three";
 import { MathUtils, Matrix4, Vector3 } from "three";
+import type { NuxtArResolvedStartupPreview } from "../core/modelDimensions";
 
 const DEFAULT_MODEL_HEIGHT_METRES = 0.35;
 const STARTUP_PREVIEW_OCCUPANCY = 0.65;
@@ -9,6 +10,7 @@ const DEFAULT_VERTICAL_FIELD_OF_VIEW = MathUtils.degToRad(60);
 const MINIMUM_UP_ALIGNMENT = 0.85;
 
 const localUp = new Vector3(0, 1, 0);
+const localRight = new Vector3(1, 0, 0);
 const worldUp = new Vector3(0, 1, 0);
 const localForward = new Vector3(0, 0, -1);
 const invertedSurfaceCorrection = new Matrix4().makeRotationX(Math.PI);
@@ -21,6 +23,8 @@ interface StartupPreviewScratch {
   viewerQuaternion: Quaternion;
   viewerScale: Vector3;
   viewerForward: Vector3;
+  viewerRight: Vector3;
+  viewerUp: Vector3;
 }
 
 /** Stores caller-owned scratch values used to validate a surface pose. */
@@ -90,7 +94,8 @@ function calculateVerticalFieldOfView(
 }
 
 /**
- * Chooses a bounded distance that fits the model within both stereo XR views.
+ * Chooses a bounded distance from the narrowest stereo vertical field of view.
+ * Extreme developer-authored screen anchors may still intentionally crop.
  */
 function calculateStartupPreviewDistance(
   modelHeight: number,
@@ -122,13 +127,19 @@ function calculateStartupPreviewDistance(
 }
 
 /**
- * Writes an upright, bottom-pivot model transform whose visual centre follows
- * the viewer's full gaze direction while the runtime searches for a surface.
+ * Writes an upright, bottom-pivot model transform at a normalized viewport
+ * anchor while the runtime searches for a surface.
+ *
+ * Projection values are averaged across XR views so handheld single-view
+ * sessions hit the requested screen point exactly while stereo sessions use a
+ * stable head-centred approximation. Model fitting still uses the narrowest
+ * vertical field of view so neither eye receives an oversized preview.
  */
-function writeCenteredStartupPreview(
+function writeStartupPreview(
   target: Matrix4,
   viewerPose: XRViewerPose,
   modelHeight: number,
+  preview: NuxtArResolvedStartupPreview,
   scratch: StartupPreviewScratch,
 ): Matrix4 {
   copyXrMatrix(scratch.viewerMatrix, viewerPose.transform.matrix);
@@ -142,15 +153,69 @@ function writeCenteredStartupPreview(
     .copy(localForward)
     .applyQuaternion(scratch.viewerQuaternion)
     .normalize();
+  scratch.viewerRight
+    .copy(localRight)
+    .applyQuaternion(scratch.viewerQuaternion)
+    .normalize();
+  scratch.viewerUp
+    .copy(localUp)
+    .applyQuaternion(scratch.viewerQuaternion)
+    .normalize();
 
   const distance = calculateStartupPreviewDistance(
     modelHeight,
     viewerPose.views,
   );
+  let projectionScaleX = 0;
+  let projectionScaleY = 0;
+  let projectionOffsetX = 0;
+  let projectionOffsetY = 0;
+  let projectionCount = 0;
+
+  for (const view of viewerPose.views) {
+    const scaleX = Math.abs(view.projectionMatrix[0] ?? 0);
+    const scaleY = Math.abs(view.projectionMatrix[5] ?? 0);
+
+    if (scaleX <= Number.EPSILON || scaleY <= Number.EPSILON) {
+      continue;
+    }
+
+    projectionScaleX += scaleX;
+    projectionScaleY += scaleY;
+    projectionOffsetX += view.projectionMatrix[8] ?? 0;
+    projectionOffsetY += view.projectionMatrix[9] ?? 0;
+    projectionCount += 1;
+  }
+
+  if (projectionCount > 0) {
+    projectionScaleX /= projectionCount;
+    projectionScaleY /= projectionCount;
+    projectionOffsetX /= projectionCount;
+    projectionOffsetY /= projectionCount;
+  }
+  else {
+    const defaultProjectionScale = 1 / Math.tan(
+      DEFAULT_VERTICAL_FIELD_OF_VIEW / 2,
+    );
+    projectionScaleX = defaultProjectionScale;
+    projectionScaleY = defaultProjectionScale;
+  }
+
+  const normalizedDeviceX = preview.screenX * 2 - 1;
+  const normalizedDeviceY = 1 - preview.screenY * 2;
+  const horizontalOffset =
+    distance * (normalizedDeviceX + projectionOffsetX) / projectionScaleX;
+  const verticalOffset =
+    distance * (normalizedDeviceY + projectionOffsetY) / projectionScaleY;
 
   scratch.viewerPosition
     .addScaledVector(scratch.viewerForward, distance)
-    .addScaledVector(worldUp, -modelHeight / 2);
+    .addScaledVector(scratch.viewerRight, horizontalOffset)
+    .addScaledVector(scratch.viewerUp, verticalOffset);
+
+  if (preview.modelAnchor === "center") {
+    scratch.viewerPosition.addScaledVector(worldUp, -modelHeight / 2);
+  }
 
   return target.makeTranslation(
     scratch.viewerPosition.x,
@@ -196,6 +261,6 @@ export {
   normalizeAngle,
   normalizeHorizontalSurfacePose,
   normalizeModelHeight,
-  writeCenteredStartupPreview,
+  writeStartupPreview,
 };
 export type { StartupPreviewScratch, SurfacePoseScratch };

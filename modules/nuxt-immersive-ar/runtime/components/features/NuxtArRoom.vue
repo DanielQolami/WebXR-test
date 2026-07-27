@@ -5,6 +5,7 @@ import {
   nextTick,
   onBeforeUnmount,
   onMounted,
+  readonly,
   resolveComponent,
   shallowRef,
   watch,
@@ -73,6 +74,10 @@ interface NuxtArRoomProps {
   gestures?: NuxtArPointerGestureOptions;
   /** Keeps user yaw mutable after placement when true. */
   allowRotationAfterPlacement?: boolean;
+  /** Keeps user scale mutable after placement when true. */
+  allowScaleAfterPlacement?: boolean;
+  /** Keeps user plane translation mutable after placement when true. */
+  allowTranslationAfterPlacement?: boolean;
   engineOrder?: readonly NuxtArEngineId[];
   engineBindings?: Partial<Record<NuxtArEngineId, Readonly<Record<string, unknown>>>>;
   autoCheck?: boolean;
@@ -96,6 +101,7 @@ interface NuxtArRoomEmits {
     error: unknown,
   ];
   "error": [error: Error];
+  "preview-transform-change": [transformed: boolean];
 }
 
 interface StatusContent {
@@ -155,7 +161,9 @@ interface RuntimeArConfig {
 const props = withDefaults(defineProps<NuxtArRoomProps>(), {
   orbitControls: true,
   gestures: () => ({}),
-  allowRotationAfterPlacement: true,
+  allowRotationAfterPlacement: false,
+  allowScaleAfterPlacement: false,
+  allowTranslationAfterPlacement: false,
   engineOrder: () => ["webxr", "model-viewer", "inline"],
   engineBindings: () => ({}),
   autoCheck: true,
@@ -191,6 +199,8 @@ const slots = defineSlots<{
     launch: () => Promise<void>;
     launchFallback: () => Promise<void>;
     stop: () => Promise<void>;
+    recenter: () => void;
+    isPreviewTransformed: boolean;
   }) => unknown;
   loading?: (props: NuxtArModelLoadingSlotProps & {
     activeEngine: NuxtArEngineId | null;
@@ -240,6 +250,8 @@ const capabilities = shallowRef<NuxtArCapabilitySnapshot>({
   revision: 0,
 });
 const previewVisible = shallowRef(true);
+const isPreviewTransformed = shallowRef(false);
+const readonlyPreviewTransformed = readonly(isPreviewTransformed);
 const webXrCapabilityKnown = shallowRef(props.autoCheck);
 
 /** Gives the model-viewer fallback the same exclusive lease as native WebXR. */
@@ -423,6 +435,20 @@ const previewOrbitEnabled = computed(() =>
   !controller.isSessionActive.value &&
   !isModelLoading.value,
 );
+const placedTransformsLocked = computed(() =>
+  controller.placed.value &&
+  !props.allowRotationAfterPlacement &&
+  !props.allowScaleAfterPlacement &&
+  !props.allowTranslationAfterPlacement,
+);
+const gestureSurfaceDisabled = computed(() =>
+  props.disabled || isModelLoading.value || placedTransformsLocked.value,
+);
+const canResetScale = computed(() =>
+  controller.isSessionActive.value &&
+  controller.scaleModified.value &&
+  (!controller.placed.value || props.allowScaleAfterPlacement),
+);
 const statusContent = computed<StatusContent>(() => {
   if (controller.modelState.value.status === "error") {
     return getStatusContent(controller.state.value, controller.modelState.value);
@@ -499,16 +525,52 @@ const statusIsError = computed(() =>
   ),
 );
 const gestureAriaLabel = computed(() => {
+  if (controller.placed.value) {
+    return getPlacedTransformGuidance();
+  }
+
   const twoPointerAction = props.gestures.twoPointerPan === "rotate" ?
     "slide two pointers to rotate" :
     "use two pointers to move";
-  const rotationAvailability =
-    !props.allowRotationAfterPlacement && controller.placed.value ?
-      "rotation is locked after placement" :
-      twoPointerAction;
 
-  return `Pinch to scale, ${rotationAvailability}, or tap to place`;
+  return `Drag to rotate, pinch to scale, ${twoPointerAction}, or tap to place`;
 });
+
+/** Joins short interaction phrases without introducing a formatting dependency. */
+function joinInteractionPhrases(phrases: readonly string[]): string {
+  if (phrases.length <= 1) {
+    return phrases[0] ?? "";
+  }
+
+  if (phrases.length === 2) {
+    return `${phrases[0]} and ${phrases[1]}`;
+  }
+
+  return `${phrases.slice(0, -1).join(", ")}, and ${phrases.at(-1)}`;
+}
+
+/** Describes the exact transform policy used by pointer and keyboard commands. */
+function getPlacedTransformGuidance(): string {
+  const interactions: string[] = [];
+
+  if (props.allowRotationAfterPlacement) {
+    interactions.push("drag to rotate");
+  }
+
+  if (props.allowScaleAfterPlacement) {
+    interactions.push("pinch to resize");
+  }
+
+  if (props.allowTranslationAfterPlacement) {
+    interactions.push("use two pointers to move");
+  }
+
+  if (interactions.length === 0) {
+    return "Object transforms are locked after placement. Use Reposition to choose another surface and adjust the model again.";
+  }
+
+  return `After placement, ${joinInteractionPhrases(interactions)}. Use Reposition to choose another surface.`;
+}
 
 /** Keeps the inline/model-viewer path ready without mounting native WebXR. */
 watch(
@@ -1066,7 +1128,7 @@ function getStatusContent(
       return {
         title: "Move slowly over a table",
         body:
-          "The model stays centered while you scan. The placement circle appears after a well-lit horizontal surface is detected.",
+          "The model uses its configured screen position while you scan. The placement circle appears after a well-lit horizontal surface is detected.",
       };
     }
     case "previewing": {
@@ -1081,24 +1143,20 @@ function getStatusContent(
       if (state.anchorState === "pending") {
         return {
           title: "Object placed",
-          body:
-            "Placement is fixed while the runtime creates a spatial anchor.",
+          body: `Placement is fixed while the runtime creates a spatial anchor. ${getPlacedTransformGuidance()}`,
         };
       }
 
       if (state.anchorState === "fallback") {
         return {
           title: "Object placed",
-          body:
-            "Anchors were unavailable, so a fixed local-space pose is being used.",
+          body: `Anchors were unavailable, so a fixed local-space pose is being used. ${getPlacedTransformGuidance()}`,
         };
       }
 
       return {
         title: "Object anchored",
-        body: props.allowRotationAfterPlacement ?
-          "Drag to rotate in place, or reposition to choose another surface." :
-          "Rotation is locked. Reposition to choose another surface and orientation.",
+        body: getPlacedTransformGuidance(),
       };
     }
     case "ending": {
@@ -1826,6 +1884,16 @@ function handleTranslate(deltaX: number, deltaY: number): void {
   controller.translateByPixels(deltaX, deltaY);
 }
 
+/** Mirrors only transformed/home boundaries from the preview OrbitControls. */
+function handlePreviewTransformChange(transformed: boolean): void {
+  if (isPreviewTransformed.value === transformed) {
+    return;
+  }
+
+  isPreviewTransformed.value = transformed;
+  emit("preview-transform-change", transformed);
+}
+
 function recenter(): void {
   sceneRef.value?.recenter();
 }
@@ -1915,6 +1983,7 @@ defineExpose({
   activeEngine,
   activeAdapter,
   isModelLoading,
+  isPreviewTransformed: readonlyPreviewTransformed,
   modelViewerError,
   modelViewerProgress,
   modelViewerProgressReason,
@@ -1958,10 +2027,13 @@ defineExpose({
           :web-xr-enabled="webXrEnabled"
           :auto-check="props.autoCheck && webXrEnabled"
           :allow-rotation-after-placement="props.allowRotationAfterPlacement"
+          :allow-scale-after-placement="props.allowScaleAfterPlacement"
+          :allow-translation-after-placement="props.allowTranslationAfterPlacement"
           :web-xr-bindings="webXrBindings"
           @loading="handleTresModelLoading"
           @loaded="handleTresModelLoaded"
           @error="handleTresModelError"
+          @preview-transform-change="handlePreviewTransformChange"
         >
           <template v-slot:model="modelSlotProps">
             <slot
@@ -2032,7 +2104,7 @@ defineExpose({
         v-if="controller.gestureEnabled.value"
         ref="gestureSurfaceRef"
         :class="$style.gestureSurface"
-        :disabled="props.disabled || isModelLoading"
+        :disabled="gestureSurfaceDisabled"
         :options="props.gestures"
         :aria-label="gestureAriaLabel"
         @tap="handleTap"
@@ -2081,6 +2153,8 @@ defineExpose({
           :launch="launch"
           :launch-fallback="launchFallback"
           :stop="endAr"
+          :recenter="recenter"
+          :is-preview-transformed="isPreviewTransformed"
         >
           <template v-if="props.selectionMode === 'manual'">
             <button
@@ -2141,7 +2215,7 @@ defineExpose({
           </button>
 
           <button
-            v-if="controller.isSessionActive.value && controller.scaleModified.value"
+            v-if="canResetScale"
             :class="$style.button"
             :disabled="props.disabled"
             type="button"
@@ -2171,6 +2245,7 @@ defineExpose({
             role="group"
           >
             <button
+              v-if="isPreviewTransformed"
               :class="$style.button"
               type="button"
               :aria-label="labels.rotateLeft"
@@ -2231,16 +2306,22 @@ defineExpose({
 <style module>
 .experience {
   position: relative;
-  min-height: min(72vh, 760px);
+  min-height: var(--nuxt-ar-preview-min-height, min(72vh, 760px));
   overflow: hidden;
-  border: 1px solid rgb(255 255 255 / 11%);
-  border-radius: 1.5rem;
-  background:
+  border:
+    var(--nuxt-ar-preview-border-width, 1px)
+    var(--nuxt-ar-preview-border-style, solid)
+    var(--nuxt-ar-preview-border-color, rgb(255 255 255 / 11%));
+  border-radius: var(--nuxt-ar-preview-border-radius, 1.5rem);
+  background: var(
+    --nuxt-ar-preview-background,
     radial-gradient(circle at 50% 42%, rgb(42 91 117 / 34%), transparent 32rem),
-    linear-gradient(145deg, #0a1524, #060b13 66%);
-  box-shadow:
-    0 38px 100px rgb(0 0 0 / 45%),
-    inset 0 1px rgb(255 255 255 / 6%);
+    linear-gradient(145deg, #0a1524, #060b13 66%)
+  );
+  box-shadow: var(
+    --nuxt-ar-preview-box-shadow,
+    0 38px 100px rgb(0 0 0 / 45%), inset 0 1px rgb(255 255 255 / 6%)
+  );
   isolation: isolate;
 }
 
@@ -2300,6 +2381,13 @@ defineExpose({
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
+}
+
+.gestureSurface[aria-disabled="true"] {
+  pointer-events: none;
+  touch-action: auto;
+  user-select: auto;
+  -webkit-user-select: auto;
 }
 
 .status,
@@ -2370,6 +2458,8 @@ defineExpose({
 }
 
 .button {
+  display: grid;
+  place-content: center;
   min-width: 2.75rem;
   min-height: 2.75rem;
   padding: 0.72rem 1rem;
@@ -2408,8 +2498,8 @@ defineExpose({
 
 @media (max-width: 760px) {
   .experience {
-    min-height: 68vh;
-    border-radius: 1rem;
+    min-height: var(--nuxt-ar-preview-min-height, 68vh);
+    border-radius: var(--nuxt-ar-preview-border-radius, 1rem);
   }
 }
 </style>

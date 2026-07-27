@@ -101,32 +101,36 @@ Additional props:
 | `model` | Required `NuxtArModel`; see the physical-size contract below. `NuxtArModelDescriptor` remains an equivalent compatibility name. |
 | `orbitControls` | `boolean \| NuxtArOrbitControlsOptions`, default `true` |
 | `gestures` | `NuxtArPointerGestureOptions`, default `{}` |
-| `allowRotationAfterPlacement` | `boolean`, default `true`; false locks WebXR user yaw after the first placement until Reposition is used. External viewers retain platform-owned gestures. |
+| `allowRotationAfterPlacement` | `boolean`, default `false`; enables WebXR user yaw after placement. |
+| `allowScaleAfterPlacement` | `boolean`, default `false`; enables WebXR pinch, wheel, keyboard, and controller scale commands after placement. |
+| `allowTranslationAfterPlacement` | `boolean`, default `false`; enables WebXR plane translation after placement. |
 | `modelLoading` | Optional Boolean override for application-owned/custom model loading. Descriptor GLBs are tracked automatically. |
 
-Room labels are `launch`, `fallback`, `retry`, `reposition`, `exit`, `rotateLeft`, `rotateRight`, `zoomIn`, `zoomOut`, `recenter`, `resetScale`, `loadingPreview`, `loadingImmersive`, and `preparingArModel`. Its lifecycle events follow the common contract, including `fallback-ready(failedEngine, fallbackEngine, error)`. Its slots are:
+All three post-placement transform props default to false, so a placed WebXR model remains fixed until Reposition is used. They can be enabled independently. These policies govern module-provided pointer, touch, pen, keyboard, and exposed-controller commands; external Scene Viewer and Quick Look gestures remain platform-owned.
+
+Room labels are `launch`, `fallback`, `retry`, `reposition`, `exit`, `rotateLeft`, `rotateRight`, `zoomIn`, `zoomOut`, `recenter`, `resetScale`, `loadingPreview`, `loadingImmersive`, and `preparingArModel`. Its lifecycle events follow the common contract, including `fallback-ready(failedEngine, fallbackEngine, error)`, plus `preview-transform-change(transformed)`. Its slots are:
 
 | Slot | Props |
 | --- | --- |
 | `default` | Common feature slot props |
 | `model` | `{ preview, descriptor, targetHeight, targetWidth, targetDepth }` for a custom Tres model |
 | `status` | `{ content, activeEngine }` |
-| `actions` | `{ launch, launchFallback, stop }` |
+| `actions` | `{ launch, launchFallback, stop, recenter, isPreviewTransformed }` |
 | `loading` | `{ phase, label, progress, activeEngine }`; `phase` is `preview`, `immersive`, or `model-viewer`, and progress is nullable. |
 
-Room exposes `controller`, `webXrController`, `state`, `capabilities`, `activeEngine`, `activeAdapter`, readonly `isModelLoading`, `modelViewerError`, `modelViewerProgress`, `modelViewerProgressReason`, all common action methods, `invalidateCapabilities()`, `recenter()`, `recomputeBounds()`, `rotatePreviewBy(radians)`, `zoomPreviewBy(factor)`, `resetScale()`, and `reposition()`. The Room-level reset methods synchronize the WebXR transform and gesture classifier. `webXrController` is the specialized placement controller with readonly `scale`/`scaleModified`, surface and placement state, rotation, scale, translation, raw transform resets, and model state. The built-in Reset size action appears only while native WebXR is active and scale differs from `1`.
+Room exposes `controller`, `webXrController`, `state`, `capabilities`, `activeEngine`, `activeAdapter`, readonly `isModelLoading`, readonly `isPreviewTransformed`, `modelViewerError`, `modelViewerProgress`, `modelViewerProgressReason`, all common action methods, `invalidateCapabilities()`, `recenter()`, `recomputeBounds()`, `rotatePreviewBy(radians)`, `zoomPreviewBy(factor)`, `resetScale()`, and `reposition()`. The Room-level reset methods synchronize the WebXR transform and gesture classifier. `webXrController` is the specialized placement controller with readonly `scale`/`scaleModified`, surface and placement state, rotation, scale, translation, raw transform resets, and model state. The built-in Reset size action appears while native WebXR scale differs from `1`, except after placement when scale is locked.
 
 Descriptor loading displays an accessible, reduced-motion-safe spinner in both the TresJS preview and an active WebXR overlay. Room treats model-viewer's permission-free platform selection separately from loading its asset: capability probing shows “Checking AR support,” while “Preparing AR model…” and `isModelLoading` are reserved for a positively selected model-viewer AR mode whose asset is still loading. Room waits for that connected element and asset before enabling launch and forwards the upstream heuristic progress to the loading slot. The `aria-busy` state and polite status region remain available when the visual UI is replaced. A custom `model` slot must drive `modelLoading`; the component cannot infer an application-owned loader's lifecycle.
 
 With `autoCheck: true`, the built-in “View in your space” action is withheld until WebXR or model-viewer reports `available`; the inline TresJS preview is not presented as an AR launch action. When every configured immersive engine is terminally unavailable, the default status reads “AR is not available on this device” and directs the visitor to Chrome on a supported Android phone or Safari on a supported iPhone. Terminal unsupported results expose no default retry action. “Check again” is reserved for a transient capability-probe error with `recovery: "check-support"`. Headless consumers retain `check()`, `retry()`, manual engine controls, and the status/actions slots; setting `autoCheck: false` keeps advisory-unknown launch control with the developer.
 
-The descriptor-driven GLB is centered from its bounds for inline preview and shifted to a bottom-center floor transform for placement. Custom/animated slot content owns its graph and should call `recomputeBounds()`/`recenter()` after meaningful changes.
+The descriptor-driven GLB is centered from its bounds for inline preview and shifted to a bottom-center floor transform for placement. Custom/animated slot content owns its graph and should call `recomputeBounds()`/`recenter()` after meaningful changes. The built-in Recenter preview action appears only after OrbitControls leaves its latest bounds-framed home state.
 
-Room's shared TresJS/WebXR camera uses a `0.01 m` near plane so human-scale geometry remains visible when it is close to, but still outside, the viewer. Three.js propagates that camera range to the active WebXR render state. While hit testing has no horizontal result, Room keeps a gaze-relative model preview visible and withholds the placement reticle until a real surface pose exists. Physically crossing inside a normal one-sided mesh still exposes its authored interior/back-face behavior; Room does not rewrite asset materials.
+Room's shared TresJS/WebXR camera uses a `0.01 m` near plane so human-scale geometry remains visible when it is close to, but still outside, the viewer. Three.js propagates that camera range to the active WebXR render state. While hit testing has no horizontal result, Room uses `model.startupPreview` to position a gaze-relative model ghost and withholds the placement reticle until a real surface pose exists. Once a hit exists, the model and reticle use the detected surface pose without a screen-space offset. Physically crossing inside a normal one-sided mesh still exposes its authored interior/back-face behavior; Room does not rewrite asset materials.
 
 Room's native binding consumes `sessionInit`, `requiredFeatures`, `optionalFeatures`, `depthSensing`, `referenceSpaceType`, and `hitTestOptions`; the DOM-overlay root and Tres renderer/scene/camera remain Room-owned invariants. Use `NuxtArImmersiveAr` with `NuxtArWebXr`, or the raw adapter directly, when every WebXR listener/configure hook and handle must pass through unchanged.
 
-#### `NuxtArModel` dimensions and floor offset
+#### `NuxtArModel` dimensions, startup preview, and floor offset
 
 ```ts
 interface NuxtArModel {
@@ -137,6 +141,11 @@ interface NuxtArModel {
   realWorldHeight?: number;
   realWorldDepth?: number;
   placementOffset?: { x?: number; y?: number; z?: number };
+  startupPreview?: {
+    screenX?: number;
+    screenY?: number;
+    modelAnchor?: "center" | "bottom";
+  };
 }
 ```
 
@@ -148,7 +157,9 @@ An explicit `iosSrc` is a separate, author-scaled asset and is required for Quic
 
 The floor-placement pivot is bottom-centre by default. `placementOffset` moves the visible model from the detected hit pose in surface-local metres. For example, `{ y: -0.02 }` lowers it by two centimetres to compensate for geometry around the feet; excessive negative Y sinks geometry below the detected floor. This offset does not move the hit-test reticle or change native Scene Viewer/Quick Look placement.
 
-The public helpers `resolveNuxtArModelDimensions()`, `resolveNuxtArModelScale()`, `hasNuxtArModelDimensions()`, and `normalizeNuxtArPlacementOffset()` are available from `#nuxt-immersive-ar` for custom loaders and renderers.
+`startupPreview` applies only before WebXR has a valid surface hit. `screenX` and `screenY` are normalized viewport coordinates measured from the top-left and clamped to `0–1`. The defaults are `0.5`, `0.5`, and `modelAnchor: "center"`. For example, `{ screenX: 0.5, screenY: 0.7, modelAnchor: "bottom" }` aligns the model's bottom centre 30% above the viewport bottom while scanning. It never offsets a real hit pose or changes model-viewer, Scene Viewer, or Quick Look.
+
+The public helpers `resolveNuxtArModelDimensions()`, `resolveNuxtArModelScale()`, `hasNuxtArModelDimensions()`, `normalizeNuxtArPlacementOffset()`, and `normalizeNuxtArStartupPreview()` are available from `#nuxt-immersive-ar` for custom loaders and renderers.
 
 ### `NuxtArImmersiveAr`
 
@@ -264,9 +275,11 @@ Returns readonly `capabilities`, `check()`, `invalidate()`, and `dispose()`. Res
 | `modelLoading` | Automatic for descriptor GLBs; optional Boolean override for a custom model slot |
 | `loadingUi` | `true`; false keeps loading state/slot available without the default spinner |
 
-Events are `loaded(object)`, `bounds({ box, sphere })`, and `error(error)`. Slots are `model({ descriptor, recomputeBounds })` and `loading({ phase, label, progress })`. Exposes are readonly `isVisible`, readonly `isModelLoading`, `recenter()`, `recomputeBounds()`, `rotateLeft()`, `rotateRight()`, `zoomIn()`, and `zoomOut()`.
+Events are `loaded(object)`, `bounds({ box, sphere })`, `error(error)`, and `preview-transform-change(transformed)`. Slots are `model({ descriptor, recomputeBounds })` and `loading({ phase, label, progress })`. Exposes are readonly `isVisible`, readonly `isModelLoading`, readonly `isPreviewTransformed`, `recenter()`, `recomputeBounds()`, `rotateLeft()`, `rotateRight()`, `zoomIn()`, and `zoomOut()`.
 
-The component uses `<ClientOnly>`, switches TresJS from continuous rendering to on-demand rendering when offscreen or explicitly paused, clamps DPR, derives bounds once per asset/request, frames the bounding sphere, and disposes OrbitControls when disabled. Its default spinner is rendered outside the client-only canvas so server/client boundaries remain explicit; controls stay inactive until the model is ready.
+The component uses `<ClientOnly>`, switches TresJS from continuous rendering to on-demand rendering when offscreen or explicitly paused, clamps DPR, derives bounds once per asset/request, frames the bounding sphere, and disposes OrbitControls when disabled. Its Recenter action is hidden at the bounds-framed home pose and appears after orbit, pan, or dolly changes. Its default spinner is rendered outside the client-only canvas so server/client boundaries remain explicit; controls stay inactive until the model is ready.
+
+Both `NuxtArPreview` and `NuxtArRoom` accept normal Vue `class` and `style` attributes on their root. Their transparent TresJS canvases reveal the themed root surface. Stable variables are `--nuxt-ar-preview-background`, `--nuxt-ar-preview-border-color`, `--nuxt-ar-preview-border-width`, `--nuxt-ar-preview-border-style`, `--nuxt-ar-preview-border-radius`, `--nuxt-ar-preview-box-shadow`, and `--nuxt-ar-preview-min-height`. Use slots or the headless façade when presentation changes extend beyond this surface contract.
 
 ### `NuxtArGestureSurface` and `useNuxtArGestures()`
 

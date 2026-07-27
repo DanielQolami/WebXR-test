@@ -72,7 +72,7 @@ export default defineNuxtConfig({
 
 The module auto-registers the enabled `NuxtAr*` components and composables. It also generates a conditional `#nuxt-immersive-ar` barrel for explicit imports and types. Exports belonging to disabled engines/features are intentionally absent.
 
-Use `satisfies NuxtArModel` for reusable Room/Preview descriptors. `realWorldWidth`, `realWorldHeight`, and `realWorldDepth` normalize a GLB with one uniform scale; multiple dimensions are maximum constraints. `placementOffset` adjusts the WebXR bottom-centre floor pivot in metres. See the [Room model contract](./API.md#nuxtarmodel-dimensions-and-floor-offset).
+Use `satisfies NuxtArModel` for reusable Room/Preview descriptors. `realWorldWidth`, `realWorldHeight`, and `realWorldDepth` normalize a GLB with one uniform scale; multiple dimensions are maximum constraints. `placementOffset` adjusts the WebXR bottom-centre floor pivot in metres, while `startupPreview` positions only the no-hit scanning ghost in normalized screen coordinates. See the [Room model contract](./API.md#nuxtarmodel-dimensions-startup-preview-and-floor-offset).
 
 ## Complete module options
 

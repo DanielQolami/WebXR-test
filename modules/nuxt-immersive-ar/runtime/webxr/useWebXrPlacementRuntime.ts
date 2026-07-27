@@ -8,7 +8,10 @@ import {
 } from "three";
 import type { ComputedRef, ShallowRef } from "vue";
 import { onBeforeUnmount, onMounted } from "vue";
-import type { NuxtArModelPlacementOffset } from "../types/model";
+import type {
+  NuxtArModelPlacementOffset,
+  NuxtArStartupPreview,
+} from "../types/model";
 import {
   acquireNuxtArResourceLease,
   releaseNuxtArResourceLease,
@@ -24,7 +27,7 @@ import {
   copyXrMatrix,
   normalizeAngle,
   normalizeHorizontalSurfacePose,
-  writeCenteredStartupPreview,
+  writeStartupPreview,
 } from "./placementMath";
 
 /** Supplies the Three.js objects whose transforms are owned by WebXR. */
@@ -34,7 +37,10 @@ interface WebXrPlacementRuntimeOptions {
   webXrBindings: ComputedRef<Readonly<Record<string, unknown>>>;
   modelHeight: ComputedRef<number>;
   placementOffset: ComputedRef<Required<NuxtArModelPlacementOffset>>;
+  startupPreview: ComputedRef<Required<NuxtArStartupPreview>>;
   allowRotationAfterPlacement: ComputedRef<boolean>;
+  allowScaleAfterPlacement: ComputedRef<boolean>;
+  allowTranslationAfterPlacement: ComputedRef<boolean>;
   placementRoot: ShallowRef<Group | null>;
   rotationRoot: ShallowRef<Group | null>;
   reticle: ShallowRef<Mesh | null>;
@@ -105,12 +111,16 @@ function useWebXrPlacementRuntime(
   const viewerQuaternion = new Quaternion();
   const viewerScale = new Vector3();
   const viewerForward = new Vector3();
+  const viewerRight = new Vector3();
+  const viewerUp = new Vector3();
   const startupPreviewScratch = {
     viewerMatrix,
     viewerPosition,
     viewerQuaternion,
     viewerScale,
     viewerForward,
+    viewerRight,
+    viewerUp,
   };
   const surfacePoseScratch = {
     surfaceQuaternion,
@@ -288,6 +298,11 @@ function useWebXrPlacementRuntime(
     return controller.state.value.phase === "placed";
   }
 
+  /** Applies one post-placement policy consistently to every command source. */
+  function canTransformAfterPlacement(allowed: boolean): boolean {
+    return !isPlaced() || allowed;
+  }
+
   function setPlacedAnchorState(anchorState: ArAnchorState): void {
     runtime.setState({
       phase: "placed",
@@ -322,10 +337,11 @@ function useWebXrPlacementRuntime(
       return;
     }
 
-    writeCenteredStartupPreview(
+    writeStartupPreview(
       scanningPreviewMatrix,
       viewerPose,
       options.modelHeight.value,
+      options.startupPreview.value,
       startupPreviewScratch,
     );
 
@@ -790,7 +806,7 @@ function useWebXrPlacementRuntime(
     if (
       !session ||
       !Number.isFinite(deltaX) ||
-      (isPlaced() && !options.allowRotationAfterPlacement.value)
+      !canTransformAfterPlacement(options.allowRotationAfterPlacement.value)
     ) {
       return;
     }
@@ -955,7 +971,12 @@ function useWebXrPlacementRuntime(
   }
 
   function scaleBy(factor: number): void {
-    if (!options.rotationRoot.value || !Number.isFinite(factor)) {
+    if (
+      !session ||
+      !options.rotationRoot.value ||
+      !Number.isFinite(factor) ||
+      !canTransformAfterPlacement(options.allowScaleAfterPlacement.value)
+    ) {
       return;
     }
 
@@ -966,13 +987,26 @@ function useWebXrPlacementRuntime(
 
   /** Restores the descriptor-authored physical scale without moving the object. */
   function resetScale(): void {
+    if (
+      !session ||
+      !canTransformAfterPlacement(options.allowScaleAfterPlacement.value)
+    ) {
+      return;
+    }
+
     uniformScale = 1;
     options.rotationRoot.value?.scale.setScalar(1);
     runtime.setScale(1);
   }
 
   function translateByPixels(deltaX: number, deltaY: number): void {
-    if (!options.rotationRoot.value) {
+    if (
+      !session ||
+      !options.rotationRoot.value ||
+      !Number.isFinite(deltaX) ||
+      !Number.isFinite(deltaY) ||
+      !canTransformAfterPlacement(options.allowTranslationAfterPlacement.value)
+    ) {
       return;
     }
 

@@ -8,6 +8,16 @@ interface NuxtArModelPlacementOffset {
   z?: number;
 }
 
+/** Positions the no-hit WebXR model ghost relative to the device viewport. */
+interface NuxtArStartupPreview {
+  /** Normalized horizontal viewport position measured from the left edge. */
+  screenX?: number;
+  /** Normalized vertical viewport position measured from the top edge. */
+  screenY?: number;
+  /** Model point aligned with the requested screen position. */
+  modelAnchor?: "center" | "bottom";
+}
+
 /** Describes a portable 3D asset used by preview and immersive feature facades. */
 interface NuxtArModel {
   src: string;
@@ -29,6 +39,8 @@ interface NuxtArModel {
   realWorldDepth?: number;
   /** Optional room-placement adjustment relative to the detected surface. */
   placementOffset?: NuxtArModelPlacementOffset;
+  /** WebXR-only framing used while the runtime searches for a surface. */
+  startupPreview?: NuxtArStartupPreview;
 }
 
 /** Compatibility name retained for existing module consumers. */
@@ -127,6 +139,7 @@ export type {
   NuxtArModelLoadingPhase,
   NuxtArModelLoadingSlotProps,
   NuxtArModelPlacementOffset,
+  NuxtArStartupPreview,
   NuxtArOrbitControlsOptions,
   NuxtArTwoPointerPanAction,
 };

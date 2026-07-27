@@ -15,12 +15,14 @@ export { NuxtArControllerError } from "./errors";
 export {
   hasNuxtArModelDimensions,
   normalizeNuxtArPlacementOffset,
+  normalizeNuxtArStartupPreview,
   resolveNuxtArModelDimensions,
   resolveNuxtArModelScale,
 } from "./modelDimensions";
 export type {
   NuxtArModelSize,
   NuxtArResolvedModelDimensions,
+  NuxtArResolvedStartupPreview,
 } from "./modelDimensions";
 export {
   NuxtArResourceBusyError,

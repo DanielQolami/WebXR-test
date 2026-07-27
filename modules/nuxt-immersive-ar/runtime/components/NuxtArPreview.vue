@@ -5,6 +5,7 @@ import {
   computed,
   onBeforeUnmount,
   onMounted,
+  readonly,
   shallowRef,
   useSlots,
   watch,
@@ -50,9 +51,10 @@ const props = withDefaults(defineProps<Props>(), {
   loadingUi: true,
 });
 const emit = defineEmits<{
-  loaded: [object: Object3D];
-  bounds: [payload: PreviewBoundsPayload];
-  error: [error: unknown];
+  "loaded": [object: Object3D];
+  "bounds": [payload: PreviewBoundsPayload];
+  "error": [error: unknown];
+  "preview-transform-change": [transformed: boolean];
 }>();
 
 defineSlots<{
@@ -69,6 +71,8 @@ const scene = shallowRef<PreviewSceneExpose | null>(null);
 const aspect = shallowRef(1);
 const isVisible = shallowRef(true);
 const automaticModelLoading = shallowRef(true);
+const isPreviewTransformed = shallowRef(false);
+const readonlyPreviewTransformed = readonly(isPreviewTransformed);
 
 let intersectionObserver: IntersectionObserver | null = null;
 let resizeObserver: ResizeObserver | null = null;
@@ -102,6 +106,16 @@ function recenter(): void {
 /** Re-traverses model geometry after animation or a custom graph change. */
 function recomputeBounds(): void {
   scene.value?.recomputeBounds();
+}
+
+/** Mirrors only transformed/home boundaries from the OrbitControls instance. */
+function handlePreviewTransformChange(transformed: boolean): void {
+  if (isPreviewTransformed.value === transformed) {
+    return;
+  }
+
+  isPreviewTransformed.value = transformed;
+  emit("preview-transform-change", transformed);
 }
 
 /** Starts the visible pending state for the current descriptor generation. */
@@ -206,6 +220,7 @@ watch(
 defineExpose({
   isVisible,
   isModelLoading,
+  isPreviewTransformed: readonlyPreviewTransformed,
   recenter,
   recomputeBounds,
   rotateLeft: () => scene.value?.rotateBy(-Math.PI / 18),
@@ -232,7 +247,8 @@ defineExpose({
       <TresCanvas
         :dpr="dpr"
         :render-mode="renderMode"
-        clear-color="#111923"
+        alpha
+        :clear-alpha="0"
         shadows
       >
         <NuxtArPreviewScene
@@ -246,6 +262,7 @@ defineExpose({
           @loaded="handleModelLoaded"
           @bounds="emit('bounds', $event)"
           @error="handleModelError"
+          @preview-transform-change="handlePreviewTransformChange"
         >
           <template
             v-if="$slots.model"
@@ -305,6 +322,7 @@ defineExpose({
         −
       </button>
       <button
+        v-if="isPreviewTransformed"
         type="button"
         @click="recenter"
       >
@@ -317,10 +335,15 @@ defineExpose({
 <style module>
 .preview {
   position: relative;
-  min-block-size: 18rem;
+  min-block-size: var(--nuxt-ar-preview-min-height, 18rem);
   overflow: hidden;
-  border-radius: 1rem;
-  background: #111923;
+  border:
+    var(--nuxt-ar-preview-border-width, 0)
+    var(--nuxt-ar-preview-border-style, solid)
+    var(--nuxt-ar-preview-border-color, transparent);
+  border-radius: var(--nuxt-ar-preview-border-radius, 1rem);
+  background: var(--nuxt-ar-preview-background, #111923);
+  box-shadow: var(--nuxt-ar-preview-box-shadow, none);
 }
 
 .interactive {

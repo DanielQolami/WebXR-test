@@ -5,6 +5,7 @@ import { MathUtils, Vector3 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { markRaw, onBeforeUnmount, onMounted, shallowRef, watch } from "vue";
 import type { NuxtArOrbitControlsOptions } from "../../../types";
+import { isOrbitControlsTransformed } from "../../internal/orbitControlsState";
 
 interface Props {
   enabled?: boolean;
@@ -15,12 +16,42 @@ const props = withDefaults(defineProps<Props>(), {
   enabled: true,
   options: () => ({}),
 });
+const emit = defineEmits<{
+  "transformed-change": [transformed: boolean];
+}>();
 
 const { camera, invalidate, renderer } = useTres();
 const { onBeforeRender } = useLoop();
 const controls = shallowRef<OrbitControls | null>(null);
 
 let removeLoop: (() => void) | null = null;
+let lastPublishedTransformState = false;
+let transformPublishingSuspended = false;
+
+/** Publishes only Boolean boundary changes instead of reactive camera frames. */
+function publishTransformState(forcedState?: boolean): void {
+  if (transformPublishingSuspended) {
+    return;
+  }
+
+  const instance = controls.value;
+  const transformed = forcedState ?? (
+    instance ? isOrbitControlsTransformed(instance) : false
+  );
+
+  if (transformed === lastPublishedTransformState) {
+    return;
+  }
+
+  lastPublishedTransformState = transformed;
+  emit("transformed-change", transformed);
+}
+
+/** Invalidates on control motion and updates the low-frequency reset state. */
+function handleControlsChange(): void {
+  invalidate();
+  publishTransformState();
+}
 
 /** Applies public options without introducing a second controls dependency. */
 function configureControls(instance: OrbitControls): void {
@@ -52,8 +83,10 @@ function configureControls(instance: OrbitControls): void {
 function disposeControls(): void {
   removeLoop?.();
   removeLoop = null;
+  controls.value?.removeEventListener("change", handleControlsChange);
   controls.value?.dispose();
   controls.value = null;
+  publishTransformState(false);
 }
 
 /** Creates controls only for an active preview camera and connected canvas. */
@@ -68,8 +101,9 @@ function createControls(activeCamera: Camera | undefined): void {
   instance.target.set(0, 0, 0);
   configureControls(instance);
   instance.saveState();
-  instance.addEventListener("change", invalidate);
   controls.value = instance;
+  instance.addEventListener("change", handleControlsChange);
+  publishTransformState(false);
 
   const loopSubscription = onBeforeRender(({ delta }) => {
     if (instance.update(delta) || instance.autoRotate) {
@@ -92,9 +126,12 @@ function setHome(position: Vector3, target = new Vector3()): void {
   activeCamera.lookAt(target);
 
   if (instance) {
+    transformPublishingSuspended = true;
     instance.target.copy(target);
     instance.update();
     instance.saveState();
+    transformPublishingSuspended = false;
+    publishTransformState(false);
   }
 
   invalidate();
@@ -102,7 +139,10 @@ function setHome(position: Vector3, target = new Vector3()): void {
 
 /** Resets pointer and keyboard changes to the latest bounds-derived frame. */
 function recenter(): void {
+  transformPublishingSuspended = true;
   controls.value?.reset();
+  transformPublishingSuspended = false;
+  publishTransformState(false);
   invalidate();
 }
 
@@ -120,6 +160,7 @@ function rotateBy(radians: number): void {
   activeCamera.position.copy(instance.target).add(offset);
   activeCamera.lookAt(instance.target);
   instance.update();
+  publishTransformState();
   invalidate();
 }
 
@@ -147,6 +188,7 @@ function zoomBy(factor: number): void {
   activeCamera.position.copy(instance.target).add(offset);
   activeCamera.lookAt(instance.target);
   instance.update();
+  publishTransformState();
   invalidate();
 }
 

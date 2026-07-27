@@ -7,6 +7,11 @@ const matildaModel = {
   alt: "A full-height preview of the Matilda character",
   realWorldHeight: 1.68,
   placementOffset: { y: -0.02 },
+  startupPreview: {
+    screenX: 0.5,
+    screenY: 0.7,
+    modelAnchor: "bottom",
+  },
 } satisfies NuxtArModel;
 
 useSeoMeta({
@@ -28,8 +33,9 @@ useSeoMeta({
       <p>
         Open AR and move the phone until a horizontal surface is detected. In
         WebXR, drag with one finger to rotate before placement, pinch to resize,
-        use two fingers to move, then tap to place; Quick Look and Scene Viewer
-        provide their own native gestures.
+        use two fingers to move, then tap to place and lock the transform. Choose
+        Reposition before adjusting it again; Quick Look and Scene Viewer provide
+        their own native gestures.
       </p>
     </section>
 
@@ -44,7 +50,6 @@ useSeoMeta({
         dampingFactor: 0.08,
         enablePan: false,
       }"
-      :allow-rotation-after-placement="false"
     />
 
     <section

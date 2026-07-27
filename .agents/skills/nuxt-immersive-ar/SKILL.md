@@ -114,7 +114,11 @@ Do not add compatibility aliases for the removed `ArExperience` API.
   a polite status region, visible focus, and reduced-motion behavior.
 - Recompute model bounds only when the asset or developer request changes.
   Keep bounds-centering distinct from bottom-center room placement, cap DPR,
-  pause offscreen previews, and dispose OrbitControls when disabled.
+  pause offscreen previews, dispose OrbitControls when disabled, and publish
+  preview reset state only when controls cross their saved home pose.
+- Preserve the preview surface CSS-variable contract and transparent canvas;
+  normal Vue class/style passthrough must remain sufficient for background,
+  border, radius, shadow, and minimum-height customization.
 - Preserve `NuxtArModel`'s uniform physical-size contract across TresJS and
   WebXR. Treat an explicit `iosSrc` and Scene Viewer source as author-scaled
   assets; never claim a web transform changes those external files. Preserve
@@ -124,8 +128,10 @@ Do not add compatibility aliases for the removed `ArExperience` API.
   presentation, scoped loading slots, and custom-loader overrides aligned.
   Native-viewer handoff cannot keep page DOM visible after presentation starts.
 - Keep Room's user scale and gesture classifier reset together. Respect
-  `twoPointerPan`, placement offsets, and rotation-after-placement policy in
-  pointer, keyboard, status, and documentation paths.
+  `twoPointerPan`, placement offsets, startup screen anchors, and independent
+  rotation/scale/translation-after-placement policies in pointer, keyboard,
+  controller, status, and documentation paths. Startup screen anchors affect
+  only the no-hit ghost; never detach a hit-tested model from its real surface.
 - Keep the development engine badge accurate for every feature façade and
   absent from production behavior.
 

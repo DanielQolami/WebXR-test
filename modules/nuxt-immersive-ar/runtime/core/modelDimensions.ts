@@ -1,6 +1,7 @@
 import type {
   NuxtArModel,
   NuxtArModelPlacementOffset,
+  NuxtArStartupPreview,
 } from "../types/model";
 
 /** Structural dimensions keep this helper usable without importing Three.js. */
@@ -16,6 +17,9 @@ interface NuxtArResolvedModelDimensions {
   y?: number;
   z?: number;
 }
+
+/** Fully normalized startup-preview values safe for the WebXR frame loop. */
+type NuxtArResolvedStartupPreview = Required<NuxtArStartupPreview>;
 
 /** Returns only finite positive physical dimensions from a model descriptor. */
 function resolveNuxtArModelDimensions(
@@ -67,6 +71,20 @@ function normalizeNuxtArPlacementOffset(
   };
 }
 
+/**
+ * Normalizes the screen-relative no-hit preview without permitting invalid
+ * coordinates to enter projection math in the WebXR animation loop.
+ */
+function normalizeNuxtArStartupPreview(
+  preview: NuxtArStartupPreview | undefined,
+): NuxtArResolvedStartupPreview {
+  return {
+    screenX: normalizeScreenCoordinate(preview?.screenX),
+    screenY: normalizeScreenCoordinate(preview?.screenY),
+    modelAnchor: preview?.modelAnchor === "bottom" ? "bottom" : "center",
+  };
+}
+
 function normalizePositiveDimension(value: number | undefined): number | undefined {
   return typeof value === "number" && Number.isFinite(value) && value > 0 ?
     value :
@@ -75,6 +93,13 @@ function normalizePositiveDimension(value: number | undefined): number | undefin
 
 function normalizeFiniteOffset(value: number | undefined): number {
   return typeof value === "number" && Number.isFinite(value) ? value : 0;
+}
+
+/** Keeps normalized viewport coordinates inside their documented unit range. */
+function normalizeScreenCoordinate(value: number | undefined): number {
+  return typeof value === "number" && Number.isFinite(value) ?
+      Math.min(1, Math.max(0, value)) :
+    0.5;
 }
 
 function appendAxisRatio(
@@ -94,10 +119,12 @@ function appendAxisRatio(
 export {
   hasNuxtArModelDimensions,
   normalizeNuxtArPlacementOffset,
+  normalizeNuxtArStartupPreview,
   resolveNuxtArModelDimensions,
   resolveNuxtArModelScale,
 };
 export type {
   NuxtArModelSize,
   NuxtArResolvedModelDimensions,
+  NuxtArResolvedStartupPreview,
 };

@@ -4,6 +4,7 @@ import { Box3, DoubleSide, MathUtils, Matrix4, Sphere, Vector3 } from "three";
 import { computed, nextTick, onMounted, shallowRef, watch } from "vue";
 import {
   normalizeNuxtArPlacementOffset,
+  normalizeNuxtArStartupPreview,
   resolveNuxtArModelDimensions,
   resolveNuxtArModelScale,
 } from "../../../core/modelDimensions";
@@ -27,14 +28,17 @@ interface Props {
   webXrEnabled: boolean;
   autoCheck: boolean;
   allowRotationAfterPlacement: boolean;
+  allowScaleAfterPlacement: boolean;
+  allowTranslationAfterPlacement: boolean;
   webXrBindings: Readonly<Record<string, unknown>>;
 }
 
 const props = defineProps<Props>();
 const emit = defineEmits<{
-  loading: [];
-  loaded: [];
-  error: [error: unknown];
+  "loading": [];
+  "loaded": [];
+  "error": [error: unknown];
+  "preview-transform-change": [transformed: boolean];
 }>();
 
 /**
@@ -74,6 +78,9 @@ const targetDimensions = computed(() => resolveNuxtArModelDimensions(props.model
 const placementOffset = computed(() =>
   normalizeNuxtArPlacementOffset(props.model.placementOffset),
 );
+const startupPreview = computed(() =>
+  normalizeNuxtArStartupPreview(props.model.startupPreview),
+);
 const desktopCameraPosition = computed(() => {
   const verticalFov = MathUtils.degToRad(42);
   const horizontalFov = 2 * Math.atan(
@@ -103,7 +110,12 @@ const webXrRuntimeOptions: WebXrPlacementRuntimeOptions = {
   webXrBindings: computed(() => props.webXrBindings),
   modelHeight: normalizedModelHeight,
   placementOffset,
+  startupPreview,
   allowRotationAfterPlacement: computed(() => props.allowRotationAfterPlacement),
+  allowScaleAfterPlacement: computed(() => props.allowScaleAfterPlacement),
+  allowTranslationAfterPlacement: computed(
+    () => props.allowTranslationAfterPlacement,
+  ),
   placementRoot,
   rotationRoot,
   reticle,
@@ -330,6 +342,7 @@ defineExpose({
     ref="orbitControlsRef"
     :enabled="orbitControlsEnabled"
     :options="orbitControlsOptions"
+    @transformed-change="emit('preview-transform-change', $event)"
   />
 
   <NuxtArRoomWebXrRuntime

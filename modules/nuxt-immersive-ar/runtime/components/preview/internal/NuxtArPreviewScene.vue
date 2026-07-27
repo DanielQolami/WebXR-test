@@ -31,10 +31,11 @@ interface OrbitControlsExpose {
 
 const props = defineProps<Props>();
 const emit = defineEmits<{
-  loading: [];
-  loaded: [object: Object3D];
-  bounds: [payload: BoundsPayload];
-  error: [error: unknown];
+  "loading": [];
+  "loaded": [object: Object3D];
+  "bounds": [payload: BoundsPayload];
+  "error": [error: unknown];
+  "preview-transform-change": [transformed: boolean];
 }>();
 
 defineSlots<{
@@ -181,6 +182,7 @@ defineExpose({
     ref="controlsRef"
     :enabled="orbitEnabled"
     :options="orbitOptions"
+    @transformed-change="emit('preview-transform-change', $event)"
   />
 
   <TresGroup ref="centeringRoot">
