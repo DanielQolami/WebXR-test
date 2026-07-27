@@ -1,6 +1,8 @@
 import withNuxt from "./.nuxt/eslint.config.mjs";
 
 export default withNuxt({
+  name: "project/source-conventions",
+  files: ["**/*.{js,mjs,cjs,ts,vue}"],
   rules: {
     "@stylistic/operator-linebreak": ["error", "after"],
     "curly": ["error", "all"],

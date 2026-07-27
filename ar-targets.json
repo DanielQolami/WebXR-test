@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "targets": {
+    "mindArImage": [],
+    "arJsPattern": [],
+    "arJsNft": []
+  },
+  "generatedManifest": "public/ar-targets/manifest.json"
+}

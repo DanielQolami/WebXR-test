@@ -1,42 +1,32 @@
-# Models
+# Public AR models
 
-## Add your own GLB
-
-Copy a GLB here, for example:
-
-```text
-public/models/product.glb
-```
-
-Then change the page component to:
+Put browser-delivered GLB files and optional iOS USDZ files in this directory.
+Describe them with a `NuxtArModelDescriptor`:
 
 ```vue
-<ArExperience
-  model-src="/models/product.glb"
-  :model-height="0.42"
-/>
+<script setup lang="ts">
+const product = {
+  src: "/models/product.glb",
+  iosSrc: "/models/product.usdz",
+  alt: "A preview of the product",
+  realWorldHeight: 0.42,
+};
+</script>
+
+<template>
+  <NuxtArRoom :model="product" />
+</template>
 ```
 
-`model-height` is in metres. The included loader scales the asset to that height,
-centres it on X/Z, and moves its bottom to local `y = 0` for surface placement.
+`realWorldHeight` is an optional height in metres. The room preview computes the
+asset bounds, moves its visual center to the preview origin, frames the camera
+from its bounding sphere, and uses a separate bottom-center transform for floor
+placement.
 
-The minimal loader does not configure Draco, Meshopt, or KTX2 decoders. Add those
-only when your production asset pipeline actually emits those formats.
+Keep production assets within mobile GPU budgets. Prefer compressed textures,
+few draw calls and materials, and an explicit bottom-center pivot. Configure
+Draco, Meshopt, KTX2, animation, and CORS according to the consuming project.
 
-## Included asset credits
-
-The model files have licenses separate from the repository's MIT-licensed source
-code:
-
-- `matilda.glb` — **Matilda** by
-  [nicolekeane](https://sketchfab.com/nicolekeane),
-  [original model](https://sketchfab.com/3d-models/matilda-7ddedfb652bd4ea091bc3de27f98fc02),
-  [CC-BY-NC-SA-4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/).
-- `scifi_girl_v.01.glb` — **Scifi Girl v.01** by
-  [patrix](https://sketchfab.com/patrix),
-  [original model](https://sketchfab.com/3d-models/scifi-girl-v01-96340701c2ed4d37851c7d9109eee9c0),
-  [CC-BY-NC-SA-4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/).
-
-Both licenses require attribution, prohibit commercial use, and apply
-share-alike terms. Replace the models or obtain separate permission before
-shipping a commercial product.
+The included Matilda files are CC-BY-NC-SA-4.0 assets and are not covered by the
+source-code MIT license. See the repository README and the adjacent license
+metadata before redistributing them.

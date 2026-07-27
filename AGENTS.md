@@ -16,15 +16,27 @@ For frontend feature work, bug fixes, refactors, reviews, performance, accessibi
 $vue-nuxt
 ```
 
+For SEO/AEO, metadata, robots, sitemap, Schema.org, OG image, link-checking, or i18n SEO work, also load:
+
+```text
+$nuxt-seo
+```
+
+For immersive AR, WebXR, model-viewer, MindAR, AR.js, LocAR, target generation, or AR gestures, also load:
+
+```text
+$nuxt-immersive-ar
+```
+
 ## Project package profile
 
 - Package manager: pnpm 11.
 - Framework: Nuxt 4, Vue 3, and strict TypeScript.
-- Rendering: `@tresjs/nuxt`, Three.js, and the native WebXR API.
+- Rendering: the local `nuxt-immersive-ar` module, `@tresjs/nuxt`, Three.js, native WebXR, model-viewer, MindAR, AR.js Three, and LocAR.
 - UI and styling: semantic Vue templates, global design tokens/resets, and SFC CSS Modules. No component or utility-CSS framework is installed.
 - State and data: feature-local Vue Composition API state. No Pinia, TanStack Query, API client, or remote server state is present.
-- Cross-cutting systems: Nuxt-native metadata and route headers. No i18n, SEO module, PWA, Nuxt Image, analytics, or device-telemetry integration is installed.
-- Verification scripts: `pnpm lint`, `pnpm typecheck`, `pnpm build`, and the aggregate `pnpm verify`. No project test script is currently declared.
+- Cross-cutting systems: `@nuxtjs/seo`, Nuxt-native metadata, and route headers. No i18n, PWA, Nuxt Image, analytics, or device-telemetry integration is installed.
+- Verification scripts: `pnpm ar:targets:check`, `pnpm lint`, `pnpm typecheck`, `pnpm build`, and the aggregate `pnpm verify`. No unit/browser test framework is installed.
 
 ## graphify
 

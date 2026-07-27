@@ -1,5 +1,10 @@
 <script setup lang="ts">
-import { ArExperience } from "~/features/ar";
+const matildaModel = {
+  src: "/models/matilda/matilda.glb",
+  iosSrc: "/models/matilda/Matilda.usdz",
+  alt: "A full-height preview of the Matilda character",
+  realWorldHeight: 1.68,
+};
 
 useSeoMeta({
   title: "TresJS WebXR AR placement example",
@@ -24,14 +29,16 @@ useSeoMeta({
     </section>
 
     <!--
-      The procedural model makes this repository run without an external asset.
-      To use your own file, copy it to public/models/product.glb and pass:
-
-      model-src="/models/product.glb"
+      NuxtArRoom provides a bounds-centered TresJS preview before launching the
+      richest available room-placement runtime.
     -->
-    <ArExperience
-      model-src="/models/matilda.glb"
-      :model-height="1.68"
+    <NuxtArRoom
+      :model="matildaModel"
+      :orbit-controls="{
+        enableDamping: true,
+        dampingFactor: 0.08,
+        enablePan: false,
+      }"
     />
 
     <section

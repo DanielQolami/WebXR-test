@@ -1,4 +1,13 @@
 allowBuilds:
+  # Browser-only MindAR does not use its Node canvas dependency at runtime.
+  canvas: false
+  core-js: false
   esbuild: true
   unrs-resolver: true
   vue-demi: true
+
+# AR.js ships A-Frame even when only its Three.js ESM build is imported. Keep
+# pnpm's exotic-subdependency block enabled by resolving A-Frame's font helper
+# to the equivalent registry release instead of its Git URL.
+overrides:
+  "aframe>three-bmfont-text": ">=3.0.1"

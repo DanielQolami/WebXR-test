@@ -1,0 +1,7 @@
+interface:
+  display_name: "Nuxt SEO"
+  short_description: "Native Nuxt SEO workflow for Hobby Map"
+  default_prompt: "Use $nuxt-seo to implement and verify native SEO behavior in Hobby Map."
+
+policy:
+  allow_implicit_invocation: true

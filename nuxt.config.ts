@@ -1,5 +1,10 @@
 export default defineNuxtConfig({
-  modules: ["@tresjs/nuxt", "@nuxt/eslint"],
+  modules: [
+    "@tresjs/nuxt",
+    "./modules/nuxt-immersive-ar/module",
+    "@nuxt/eslint",
+    "@nuxtjs/seo",
+  ],
 
   devtools: {
     enabled: true,
@@ -55,5 +60,29 @@ export default defineNuxtConfig({
         semi: true,
       },
     },
+  },
+
+  immersiveAr: {
+    engines: {
+      webxr: true,
+      modelViewer: true,
+      mindAr: true,
+      arJs: true,
+      locAr: true,
+    },
+    features: [
+      "room",
+      "immersive-ar",
+      "image-tracking",
+      "face-tracking",
+      "marker-tracking",
+      "location-ar",
+    ],
+    permissionsPolicy: "merge-self",
+  },
+
+  // The project does not currently publish generated social cards.
+  ogImage: {
+    enabled: false,
   },
 });

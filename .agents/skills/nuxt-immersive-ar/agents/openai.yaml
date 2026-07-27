@@ -1,0 +1,7 @@
+interface:
+  display_name: "Nuxt Immersive AR"
+  short_description: "Build and verify the Nuxt AR module safely"
+  default_prompt: "Use $nuxt-immersive-ar to implement and verify this Nuxt AR change."
+
+policy:
+  allow_implicit_invocation: true
