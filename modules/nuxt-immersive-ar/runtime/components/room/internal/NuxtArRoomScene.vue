@@ -2,7 +2,16 @@
 import type { Group, Mesh } from "three";
 import { Box3, DoubleSide, MathUtils, Matrix4, Sphere, Vector3 } from "three";
 import { computed, nextTick, onMounted, shallowRef, watch } from "vue";
-import type { NuxtArOrbitControlsOptions } from "../../../types/model";
+import {
+  normalizeNuxtArPlacementOffset,
+  resolveNuxtArModelDimensions,
+  resolveNuxtArModelScale,
+} from "../../../core/modelDimensions";
+import type {
+  NuxtArModel,
+  NuxtArOrbitControlsOptions,
+} from "../../../types/model";
+import { normalizeModelHeight } from "../../../webxr/placementMath";
 import type { ArModelSlotProps } from "../../../webxr/roomTypes";
 import { useArContext } from "../../../webxr/roomController";
 import type { WebXrPlacementRuntimeOptions } from "../../../webxr/useWebXrPlacementRuntime";
@@ -12,12 +21,12 @@ import NuxtArOrbitControls from "./NuxtArOrbitControls.vue";
 import NuxtArRoomWebXrRuntime from "./NuxtArRoomWebXrRuntime.vue";
 
 interface Props {
-  modelSrc: string;
-  modelHeight: number;
+  model: NuxtArModel;
   hasCustomModel: boolean;
   orbitControls: boolean | NuxtArOrbitControlsOptions;
   webXrEnabled: boolean;
   autoCheck: boolean;
+  allowRotationAfterPlacement: boolean;
   webXrBindings: Readonly<Record<string, unknown>>;
 }
 
@@ -40,7 +49,8 @@ const orbitControlsRef = shallowRef<{
   zoomBy(factor: number): void;
 } | null>(null);
 const glbModelRef = shallowRef<{ recomputeBounds(): void } | null>(null);
-const previewBoundsRadius = shallowRef(Math.max(0.01, props.modelHeight / 2));
+const resolvedModelHeight = shallowRef(normalizeModelHeight(props.model.realWorldHeight));
+const previewBoundsRadius = shallowRef(Math.max(0.01, resolvedModelHeight.value / 2));
 const customPreviewOffset = shallowRef(new Vector3());
 const customFloorOffset = shallowRef(new Vector3());
 const desktopCenteringMatrix = new Matrix4();
@@ -48,7 +58,11 @@ const desktopCenteringMatrix = new Matrix4();
 const { sizes } = useTres();
 
 const directionalLightPosition = new Vector3(1.5, 2.4, 1.2);
-const normalizedModelHeight = computed(() => props.modelHeight);
+const normalizedModelHeight = computed(() => resolvedModelHeight.value);
+const targetDimensions = computed(() => resolveNuxtArModelDimensions(props.model));
+const placementOffset = computed(() =>
+  normalizeNuxtArPlacementOffset(props.model.placementOffset),
+);
 const desktopCameraPosition = computed(() => {
   const verticalFov = MathUtils.degToRad(42);
   const horizontalFov = 2 * Math.atan(
@@ -80,6 +94,8 @@ const webXrRuntimeOptions: WebXrPlacementRuntimeOptions = {
   autoCheck: computed(() => props.autoCheck),
   webXrBindings: computed(() => props.webXrBindings),
   modelHeight: normalizedModelHeight,
+  placementOffset,
+  allowRotationAfterPlacement: computed(() => props.allowRotationAfterPlacement),
   placementRoot,
   rotationRoot,
   reticle,
@@ -111,7 +127,9 @@ function handleModelError(error: unknown): void {
 }
 
 /** Reframes the preview from the loaded model's actual bounding sphere. */
-function handleModelBounds(sphere: Sphere): void {
+function handleModelBounds(box: Box3, sphere: Sphere): void {
+  const size = box.getSize(new Vector3());
+  resolvedModelHeight.value = Math.max(size.y, 0.01);
   previewBoundsRadius.value = Math.max(sphere.radius, 0.01);
   void nextTick(() => orbitControlsRef.value?.setHome(desktopCameraPosition.value));
 }
@@ -141,7 +159,7 @@ function applyDesktopCentering(): void {
     return;
   }
 
-  desktopCenteringMatrix.makeTranslation(0, -props.modelHeight / 2, 0);
+  desktopCenteringMatrix.makeTranslation(0, -resolvedModelHeight.value / 2, 0);
   root.matrix.copy(desktopCenteringMatrix);
   root.matrixWorldNeedsUpdate = true;
   root.visible = true;
@@ -156,6 +174,7 @@ function recomputeCustomBounds(): void {
   }
 
   content.position.set(0, 0, 0);
+  content.scale.setScalar(1);
   content.updateMatrixWorld(true);
 
   const worldBox = new Box3().setFromObject(content, true);
@@ -167,23 +186,33 @@ function recomputeCustomBounds(): void {
   const inverseWorld = new Matrix4().copy(content.matrixWorld).invert();
   const localBox = worldBox.clone().applyMatrix4(inverseWorld);
   const center = localBox.getCenter(new Vector3());
+  const size = localBox.getSize(new Vector3());
+  const uniformScale = resolveNuxtArModelScale(size, props.model);
+  const scaleMatrix = new Matrix4().makeScale(
+    uniformScale,
+    uniformScale,
+    uniformScale,
+  );
+  const scaledBox = localBox.clone().applyMatrix4(scaleMatrix);
+
+  content.scale.setScalar(uniformScale);
 
   customPreviewOffset.value = new Vector3(
-    -center.x,
-    props.modelHeight / 2 - center.y,
-    -center.z,
+    -center.x * uniformScale,
+    scaledBox.getSize(new Vector3()).y / 2 - center.y * uniformScale,
+    -center.z * uniformScale,
   );
   customFloorOffset.value = new Vector3(
-    -center.x,
-    -localBox.min.y,
-    -center.z,
+    -center.x * uniformScale,
+    -localBox.min.y * uniformScale,
+    -center.z * uniformScale,
   );
-  handleModelBounds(localBox.getBoundingSphere(new Sphere()));
+  handleModelBounds(scaledBox, scaledBox.getBoundingSphere(new Sphere()));
   applyCustomContentOffset();
 }
 
 watch(
-  () => [props.modelSrc, props.hasCustomModel] as const,
+  () => [props.model.src, props.hasCustomModel] as const,
   ([modelSrc, hasCustomModel]) => {
     modelLoadFailed.value = false;
 
@@ -231,14 +260,21 @@ watch(
 watch(controller.isSessionActive, applyCustomContentOffset);
 
 watch(
-  [placementRoot, controller.isSessionActive, () => props.modelHeight],
+  [placementRoot, controller.isSessionActive, resolvedModelHeight],
   applyDesktopCentering,
   { immediate: true },
 );
 
 watch(
-  () => [props.hasCustomModel, props.modelHeight] as const,
+  () => [
+    props.hasCustomModel,
+    props.model.realWorldWidth,
+    props.model.realWorldHeight,
+    props.model.realWorldDepth,
+  ] as const,
   ([hasCustomModel]) => {
+    resolvedModelHeight.value = normalizeModelHeight(props.model.realWorldHeight);
+
     if (hasCustomModel) {
       void nextTick(recomputeCustomBounds);
     }
@@ -299,14 +335,16 @@ defineExpose({
           v-if="props.hasCustomModel"
           name="model"
           :preview="isPreviewing"
-          :target-height="props.modelHeight"
+          :descriptor="props.model"
+          :target-height="targetDimensions.y ?? normalizedModelHeight"
+          :target-width="targetDimensions.x"
+          :target-depth="targetDimensions.z"
         />
 
         <NuxtArGlbModel
-          v-else-if="props.modelSrc && !modelLoadFailed"
+          v-else-if="props.model.src && !modelLoadFailed"
           ref="glbModelRef"
-          :src="props.modelSrc"
-          :target-height="props.modelHeight"
+          :model="props.model"
           @loaded="handleModelLoaded"
           @bounds="handleModelBounds"
           @error="handleModelError"

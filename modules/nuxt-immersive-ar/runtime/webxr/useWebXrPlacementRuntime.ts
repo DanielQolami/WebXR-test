@@ -8,6 +8,7 @@ import {
 } from "three";
 import type { ComputedRef, ShallowRef } from "vue";
 import { onBeforeUnmount, onMounted } from "vue";
+import type { NuxtArModelPlacementOffset } from "../types/model";
 import {
   acquireNuxtArResourceLease,
   releaseNuxtArResourceLease,
@@ -32,6 +33,8 @@ interface WebXrPlacementRuntimeOptions {
   autoCheck: ComputedRef<boolean>;
   webXrBindings: ComputedRef<Readonly<Record<string, unknown>>>;
   modelHeight: ComputedRef<number>;
+  placementOffset: ComputedRef<Required<NuxtArModelPlacementOffset>>;
+  allowRotationAfterPlacement: ComputedRef<boolean>;
   placementRoot: ShallowRef<Group | null>;
   rotationRoot: ShallowRef<Group | null>;
   reticle: ShallowRef<Mesh | null>;
@@ -90,6 +93,8 @@ function useWebXrPlacementRuntime(
   const hitMatrix = new Matrix4();
   const anchorMatrix = new Matrix4();
   const reticleMatrix = new Matrix4();
+  const placementMatrix = new Matrix4();
+  const placementOffsetMatrix = new Matrix4();
   const scanningPreviewMatrix = new Matrix4();
   const reticleGeometryCorrection = new Matrix4().makeRotationX(-Math.PI / 2);
   const desktopPreviewMatrix = new Matrix4();
@@ -265,6 +270,16 @@ function useWebXrPlacementRuntime(
     object.matrixWorldNeedsUpdate = true;
   }
 
+  /** Applies the developer offset in the detected surface's local coordinates. */
+  function writeOffsetSurfaceMatrix(
+    target: Matrix4,
+    surfaceMatrix: Matrix4,
+  ): Matrix4 {
+    const offset = options.placementOffset.value;
+    placementOffsetMatrix.makeTranslation(offset.x, offset.y, offset.z);
+    return target.copy(surfaceMatrix).multiply(placementOffsetMatrix);
+  }
+
   function isLifecycleStale(generation: number): boolean {
     return disposed || generation !== lifecycleGeneration;
   }
@@ -404,6 +419,7 @@ function useWebXrPlacementRuntime(
     placementRequested = false;
     yaw = 0;
     uniformScale = 1;
+    runtime.setScale(1);
     translationX = 0;
     translationZ = 0;
 
@@ -771,7 +787,11 @@ function useWebXrPlacementRuntime(
   }
 
   function rotateByPixels(deltaX: number): void {
-    if (!session || !Number.isFinite(deltaX)) {
+    if (
+      !session ||
+      !Number.isFinite(deltaX) ||
+      (isPlaced() && !options.allowRotationAfterPlacement.value)
+    ) {
       return;
     }
 
@@ -860,7 +880,8 @@ function useWebXrPlacementRuntime(
       return;
     }
 
-    root.matrix.copy(anchorMatrix);
+    writeOffsetSurfaceMatrix(placementMatrix, anchorMatrix);
+    root.matrix.copy(placementMatrix);
     markMatrixDirty(root);
   }
 
@@ -907,7 +928,8 @@ function useWebXrPlacementRuntime(
     const root = options.placementRoot.value;
 
     if (root) {
-      root.matrix.copy(hitMatrix);
+      writeOffsetSurfaceMatrix(placementMatrix, hitMatrix);
+      root.matrix.copy(placementMatrix);
       root.visible = true;
       markMatrixDirty(root);
     }
@@ -939,6 +961,14 @@ function useWebXrPlacementRuntime(
 
     uniformScale = MathUtils.clamp(uniformScale * factor, 0.25, 4);
     options.rotationRoot.value.scale.setScalar(uniformScale);
+    runtime.setScale(uniformScale);
+  }
+
+  /** Restores the descriptor-authored physical scale without moving the object. */
+  function resetScale(): void {
+    uniformScale = 1;
+    options.rotationRoot.value?.scale.setScalar(1);
+    runtime.setScale(1);
   }
 
   function translateByPixels(deltaX: number, deltaY: number): void {
@@ -1027,6 +1057,7 @@ function useWebXrPlacementRuntime(
     requestPlacement,
     rotateByPixels,
     scaleBy,
+    resetScale,
     translateByPixels,
   };
 

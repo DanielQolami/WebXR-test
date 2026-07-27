@@ -1,11 +1,37 @@
+/** Offsets the bottom-centre model pivot from a detected placement surface. */
+interface NuxtArModelPlacementOffset {
+  /** Horizontal surface-space offset in metres. */
+  x?: number;
+  /** Surface-normal offset in metres. Negative values lower the model. */
+  y?: number;
+  /** Surface-space depth offset in metres. */
+  z?: number;
+}
+
 /** Describes a portable 3D asset used by preview and immersive feature facades. */
-interface NuxtArModelDescriptor {
+interface NuxtArModel {
   src: string;
+  /**
+   * Optional author-scaled USDZ/Reality asset for Quick Look.
+   *
+   * Quick Look uses this file as authored and cannot apply the GLB dimension
+   * normalization below. Omit it to let model-viewer generate a transformed
+   * USDZ when runtime dimension normalization is required on iOS.
+   */
   iosSrc?: string;
   alt: string;
-  /** Real-world model height in metres. */
+  /** Exact height, or maximum height when another dimension is also supplied. */
   realWorldHeight?: number;
+  /** Exact width, or maximum width when another dimension is also supplied. */
+  realWorldWidth?: number;
+  /** Exact depth, or maximum depth when another dimension is also supplied. */
+  realWorldDepth?: number;
+  /** Optional room-placement adjustment relative to the detected surface. */
+  placementOffset?: NuxtArModelPlacementOffset;
 }
+
+/** Compatibility name retained for existing module consumers. */
+type NuxtArModelDescriptor = NuxtArModel;
 
 /** Configures the preview camera controller without adding another dependency. */
 interface NuxtArOrbitControlsOptions {
@@ -35,6 +61,8 @@ interface NuxtArGestureOptions {
   maximumScale?: number;
   scaleStep?: number;
   translationSpeed?: number;
+  /** Maps two-pointer centroid movement to plane translation or rotation. */
+  twoPointerPan?: NuxtArTwoPointerPanAction;
   wheelZoom?: boolean;
   capturePointer?: boolean;
   /** Quantizes accumulated rotation commands in post-speed pointer units. */
@@ -66,6 +94,9 @@ interface NuxtArGestureTranslationBounds {
 /** Controls how hit-tested objects update the composable's selection list. */
 type NuxtArGestureSelectionMode = "replace" | "append" | "toggle";
 
+/** Selects the transform produced by a two-pointer centroid pan. */
+type NuxtArTwoPointerPanAction = "translate" | "rotate";
+
 /** Mutable transform values produced by the framework-independent gesture core. */
 interface NuxtArGestureTransform {
   rotation: { x: number; y: number; z: number };
@@ -79,6 +110,9 @@ export type {
   NuxtArGestureSelectionMode,
   NuxtArGestureTransform,
   NuxtArGestureTranslationBounds,
+  NuxtArModel,
   NuxtArModelDescriptor,
+  NuxtArModelPlacementOffset,
   NuxtArOrbitControlsOptions,
+  NuxtArTwoPointerPanAction,
 };

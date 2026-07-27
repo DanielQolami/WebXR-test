@@ -3,10 +3,11 @@ import type { Material, Object3D } from "three";
 import { Box3, Mesh, Texture, Vector3 } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { onBeforeUnmount, shallowRef, watch } from "vue";
-import type { NuxtArModelDescriptor } from "../../../types";
+import { resolveNuxtArModelScale } from "../../../core/modelDimensions";
+import type { NuxtArModel } from "../../../types";
 
 interface Props {
-  model: NuxtArModelDescriptor;
+  model: NuxtArModel;
 }
 
 const props = defineProps<Props>();
@@ -50,17 +51,14 @@ function disposeObject(target: Object3D | null): void {
   });
 }
 
-/** Applies the optional real-world height before the scene computes final bounds. */
-function applyRealWorldHeight(target: Object3D, height: number | undefined): void {
-  if (height === undefined || height <= 0) {
-    return;
-  }
-
+/** Applies aspect-ratio-preserving physical dimensions before bounds framing. */
+function applyRealWorldDimensions(target: Object3D): void {
   target.updateMatrixWorld(true);
   const size = new Box3().setFromObject(target).getSize(new Vector3());
+  const uniformScale = resolveNuxtArModelScale(size, props.model);
 
-  if (size.y > Number.EPSILON) {
-    target.scale.multiplyScalar(height / size.y);
+  if (Math.abs(uniformScale - 1) > Number.EPSILON) {
+    target.scale.multiplyScalar(uniformScale);
     target.updateMatrixWorld(true);
   }
 }
@@ -77,7 +75,7 @@ async function loadModel(): Promise<void> {
       return;
     }
 
-    applyRealWorldHeight(gltf.scene, props.model.realWorldHeight);
+    applyRealWorldDimensions(gltf.scene);
 
     const previousObject = object.value;
     object.value = gltf.scene;
@@ -92,7 +90,12 @@ async function loadModel(): Promise<void> {
 }
 
 watch(
-  () => [props.model.src, props.model.realWorldHeight] as const,
+  () => [
+    props.model.src,
+    props.model.realWorldWidth,
+    props.model.realWorldHeight,
+    props.model.realWorldDepth,
+  ] as const,
   () => void loadModel(),
   { immediate: true },
 );

@@ -132,9 +132,13 @@ async function loadModelViewer(): Promise<NuxtArModelViewerModule> {
       ]);
     }
 
-    const missingMembers = ["activateAR"].filter(
+    const missingMembers = ["activateAR", "getDimensions"].filter(
       member => typeof constructor.prototype[member as keyof HTMLElement] !== "function",
     );
+
+    if (!("scale" in constructor.prototype)) {
+      missingMembers.push("scale");
+    }
 
     if (missingMembers.length > 0) {
       throw new NuxtArCompatibilityError("@google/model-viewer", missingMembers);

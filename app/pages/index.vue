@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import type { NuxtArModel } from "#nuxt-immersive-ar";
+
 const matildaModel = {
   src: "/models/matilda/matilda.glb",
-  iosSrc: "/models/matilda/Matilda.usdz",
   alt: "A full-height preview of the Matilda character",
   realWorldHeight: 1.68,
-};
+  placementOffset: { y: -0.02 },
+} satisfies NuxtArModel;
 
 useSeoMeta({
   title: "TresJS WebXR AR placement example",
@@ -23,8 +25,9 @@ useSeoMeta({
       <h1>Place and rotate a 3D object on a real surface</h1>
 
       <p>
-        Open AR, move the phone until a horizontal surface is detected, drag
-        left or right to rotate the object, and tap to place it.
+        Open AR and move the phone until a horizontal surface is detected. In
+        WebXR, slide two fingers left or right to rotate, then tap to place;
+        Quick Look and Scene Viewer provide their own native gestures.
       </p>
     </section>
 
@@ -39,6 +42,8 @@ useSeoMeta({
         dampingFactor: 0.08,
         enablePan: false,
       }"
+      :gestures="{ twoPointerPan: 'rotate' }"
+      :allow-rotation-after-placement="false"
     />
 
     <section

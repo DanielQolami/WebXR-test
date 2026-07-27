@@ -38,6 +38,9 @@ export type {
 export type {
   NuxtArGestureOptions,
   NuxtArGestureTransform,
+  NuxtArModel,
   NuxtArModelDescriptor,
+  NuxtArModelPlacementOffset,
   NuxtArOrbitControlsOptions,
+  NuxtArTwoPointerPanAction,
 } from "./model";

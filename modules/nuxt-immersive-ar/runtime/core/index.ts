@@ -13,6 +13,16 @@ export {
 } from "./context";
 export { NuxtArControllerError } from "./errors";
 export {
+  hasNuxtArModelDimensions,
+  normalizeNuxtArPlacementOffset,
+  resolveNuxtArModelDimensions,
+  resolveNuxtArModelScale,
+} from "./modelDimensions";
+export type {
+  NuxtArModelSize,
+  NuxtArResolvedModelDimensions,
+} from "./modelDimensions";
+export {
   NuxtArResourceBusyError,
   acquireNuxtArResourceLease,
   getNuxtArResourceLeaseSnapshot,

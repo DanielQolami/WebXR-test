@@ -3,13 +3,13 @@ import { TresCanvas } from "@tresjs/core";
 import type { Box3, Object3D, Sphere } from "three";
 import { computed, onBeforeUnmount, onMounted, shallowRef, useSlots } from "vue";
 import type {
-  NuxtArModelDescriptor,
+  NuxtArModel,
   NuxtArOrbitControlsOptions,
 } from "../types";
 import NuxtArPreviewScene from "./preview/internal/NuxtArPreviewScene.vue";
 
 interface Props {
-  model: NuxtArModelDescriptor;
+  model: NuxtArModel;
   orbitControls?: boolean | NuxtArOrbitControlsOptions;
   maxDpr?: number;
   paused?: boolean;
@@ -43,7 +43,7 @@ const emit = defineEmits<{
 
 defineSlots<{
   model?: (props: {
-    descriptor: NuxtArModelDescriptor;
+    descriptor: NuxtArModel;
     recomputeBounds: () => void;
   }) => unknown;
   loading?: () => unknown;

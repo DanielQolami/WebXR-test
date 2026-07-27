@@ -76,12 +76,13 @@ export default defineNuxtConfig({
 
 ```vue
 <script setup lang="ts">
+import type { NuxtArModel } from "#nuxt-immersive-ar";
+
 const model = {
   src: "/models/product.glb",
-  iosSrc: "/models/product.usdz",
   alt: "A preview of the product",
   realWorldHeight: 0.42,
-};
+} satisfies NuxtArModel;
 </script>
 
 <template>

@@ -48,6 +48,7 @@ interface NuxtArGestureControls {
   onWheel(event: WheelEvent): void;
   replaceSelection(selection: unknown | readonly unknown[] | null): void;
   clearSelection(): void;
+  resetScale(): void;
   reset(): void;
 }
 
@@ -402,12 +403,25 @@ function useNuxtArGestures(
         emitScale(geometry.distance / previousDistance, event);
       }
 
-      const translationSpeed = options.translationSpeed ?? DEFAULT_TRANSLATION_SPEED;
-      emitTranslation(
-        (geometry.centroidX - previousCentroidX) * translationSpeed,
-        (geometry.centroidY - previousCentroidY) * translationSpeed,
-        event,
-      );
+      const centroidDeltaX = geometry.centroidX - previousCentroidX;
+      const centroidDeltaY = geometry.centroidY - previousCentroidY;
+
+      if (options.twoPointerPan === "rotate") {
+        const rotationSpeed = options.rotationSpeed ?? DEFAULT_ROTATION_SPEED;
+        emitRotation(
+          centroidDeltaX * rotationSpeed,
+          centroidDeltaY * rotationSpeed,
+          event,
+        );
+      }
+      else {
+        const translationSpeed = options.translationSpeed ?? DEFAULT_TRANSLATION_SPEED;
+        emitTranslation(
+          centroidDeltaX * translationSpeed,
+          centroidDeltaY * translationSpeed,
+          event,
+        );
+      }
 
       previousCentroidX = geometry.centroidX;
       previousCentroidY = geometry.centroidY;
@@ -532,6 +546,11 @@ function useNuxtArGestures(
     }
   }
 
+  /** Resets only the cumulative scale clamp after an external size reset. */
+  function resetScale(): void {
+    virtualScale = 1;
+  }
+
   function reset(): void {
     for (const [pointerId, sample] of pointers) {
       const target = sample.captureTarget;
@@ -573,6 +592,7 @@ function useNuxtArGestures(
     onWheel,
     replaceSelection,
     clearSelection,
+    resetScale,
     reset,
   };
 }

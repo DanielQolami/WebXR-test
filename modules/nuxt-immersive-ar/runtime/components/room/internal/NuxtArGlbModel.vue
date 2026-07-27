@@ -10,24 +10,23 @@ import {
 } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { onBeforeUnmount, shallowRef, watch } from "vue";
+import { resolveNuxtArModelScale } from "../../../core/modelDimensions";
+import type { NuxtArModel } from "../../../types/model";
 
 interface Props {
-  src: string;
-  targetHeight?: number;
+  model: NuxtArModel;
 }
 
 interface Emits {
   loaded: [object: Object3D];
-  bounds: [sphere: Sphere];
+  bounds: [box: Box3, sphere: Sphere];
   error: [error: unknown];
 }
 
-const props = withDefaults(defineProps<Props>(), {
-  targetHeight: 0.35,
-});
+const props = defineProps<Props>();
 const emit = defineEmits<Emits>();
 
-const model = shallowRef<Object3D | null>(null);
+const loadedModel = shallowRef<Object3D | null>(null);
 const loader = new GLTFLoader();
 
 let loadGeneration = 0;
@@ -64,7 +63,7 @@ function disposeObject(object: Object3D | null): void {
  */
 function normalizeForSurfacePlacement(
   object: Object3D,
-  targetHeight: number,
+  descriptor: NuxtArModel,
 ): Object3D {
   const wrapper = new Group();
   wrapper.add(object);
@@ -73,8 +72,10 @@ function normalizeForSurfacePlacement(
   const initialBox = new Box3().setFromObject(wrapper);
   const initialSize = initialBox.getSize(new Vector3());
 
-  if (targetHeight > 0 && initialSize.y > Number.EPSILON) {
-    wrapper.scale.setScalar(targetHeight / initialSize.y);
+  const uniformScale = resolveNuxtArModelScale(initialSize, descriptor);
+
+  if (Math.abs(uniformScale - 1) > Number.EPSILON) {
+    wrapper.scale.setScalar(uniformScale);
     wrapper.updateMatrixWorld(true);
   }
 
@@ -91,16 +92,19 @@ function normalizeForSurfacePlacement(
 
 /** Recomputes bounds for animation or application-owned graph mutations. */
 function recomputeBounds(): void {
-  const current = model.value;
+  const current = loadedModel.value;
 
   if (!current) {
     return;
   }
 
   current.updateMatrixWorld(true);
+  const box = new Box3().setFromObject(current);
+
   emit(
     "bounds",
-    new Box3().setFromObject(current).getBoundingSphere(new Sphere()),
+    box,
+    box.getBoundingSphere(new Sphere()),
   );
 }
 
@@ -117,7 +121,7 @@ async function loadModel(src: string): Promise<void> {
 
     const nextModel = normalizeForSurfacePlacement(
       gltf.scene,
-      props.targetHeight,
+      props.model,
     );
 
     // Placement matrices are driven manually, so stale unusual GLB bounds
@@ -127,9 +131,9 @@ async function loadModel(src: string): Promise<void> {
       child.frustumCulled = false;
     });
     nextModel.updateMatrixWorld(true);
-    const previousModel = model.value;
+    const previousModel = loadedModel.value;
 
-    model.value = nextModel;
+    loadedModel.value = nextModel;
     disposeObject(previousModel);
     emit("loaded", nextModel);
     recomputeBounds();
@@ -142,7 +146,12 @@ async function loadModel(src: string): Promise<void> {
 }
 
 watch(
-  () => [props.src, props.targetHeight] as const,
+  () => [
+    props.model.src,
+    props.model.realWorldWidth,
+    props.model.realWorldHeight,
+    props.model.realWorldDepth,
+  ] as const,
   ([src]) => {
     void loadModel(src);
   },
@@ -151,19 +160,19 @@ watch(
 
 onBeforeUnmount(() => {
   loadGeneration += 1;
-  disposeObject(model.value);
-  model.value = null;
+  disposeObject(loadedModel.value);
+  loadedModel.value = null;
 });
 
 defineExpose({
-  model,
+  model: loadedModel,
   recomputeBounds,
 });
 </script>
 
 <template>
   <primitive
-    v-if="model"
-    :object="model"
+    v-if="loadedModel"
+    :object="loadedModel"
   />
 </template>

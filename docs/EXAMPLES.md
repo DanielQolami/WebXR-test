@@ -10,12 +10,13 @@ Components are auto-registered only when their engine or feature is enabled. Typ
 
 ```vue
 <script setup lang="ts">
+import type { NuxtArModel } from "#nuxt-immersive-ar";
+
 const model = {
   src: "/models/chair.glb",
-  iosSrc: "/models/chair.usdz",
   alt: "A walnut dining chair",
   realWorldHeight: 0.9,
-};
+} satisfies NuxtArModel;
 </script>
 
 <template>
@@ -25,17 +26,22 @@ const model = {
 
 The primary action reads “View in your space.” A known-unavailable WebXR result can launch the already-connected model-viewer fallback from that click. An asynchronous WebXR failure instead enters `fallback-ready`; the developer or user must call `launchFallback()` from a fresh click.
 
+On iOS this example omits `iosSrc`, so model-viewer generates a USDZ that includes the 0.9 m normalization. When supplying an explicit USDZ, export it at the intended physical scale because Quick Look uses that asset as authored.
+
 ## 2. Configure or disable OrbitControls and gestures
 
 Set either API to `false`/disabled independently. Disabling OrbitControls disposes its listeners and control instance; room controls are also disabled while immersive WebXR owns the renderer.
 
 ```vue
 <script setup lang="ts">
+import type { NuxtArModel } from "#nuxt-immersive-ar";
+
 const model = {
   src: "/models/lamp.glb",
   alt: "A brass table lamp",
   realWorldHeight: 0.62,
-};
+  placementOffset: { y: -0.015 },
+} satisfies NuxtArModel;
 
 const orbitControls = {
   enableDamping: true,
@@ -57,6 +63,7 @@ const gestures = {
   minimumScale: 0.5,
   maximumScale: 2.25,
   scaleStep: 0.1,
+  twoPointerPan: "rotate",
   wheelZoom: true,
   capturePointer: true,
 };
@@ -67,6 +74,7 @@ const gestures = {
     :model="model"
     :orbit-controls="orbitControls"
     :gestures="gestures"
+    :allow-rotation-after-placement="false"
   />
 
   <NuxtArRoom
@@ -78,6 +86,30 @@ const gestures = {
 ```
 
 `NuxtArPreview` exposes `recenter()` and `recomputeBounds()` for animated or programmatically changed models. `NuxtArRoom` exposes the same two methods.
+
+With `twoPointerPan: "rotate"`, a two-finger horizontal slide produces yaw while pinch still changes scale. Setting `allowRotationAfterPlacement` to false accepts rotation while scanning/previewing and locks it after the first tap. Reposition clears the lock state for the next placement. The built-in Reset size action appears when WebXR scale differs from the descriptor-authored size.
+
+### Width, depth, and multi-axis constraints
+
+```ts
+import type { NuxtArModel } from "#nuxt-immersive-ar";
+
+const widthDrivenModel = {
+  src: "/models/sofa.glb",
+  alt: "A three-seat sofa",
+  realWorldWidth: 2.1,
+} satisfies NuxtArModel;
+
+const fittedModel = {
+  src: "/models/storage.glb",
+  alt: "A storage cabinet",
+  realWorldWidth: 1.2,
+  realWorldHeight: 1.8,
+  realWorldDepth: 0.55,
+} satisfies NuxtArModel;
+```
+
+The width-only example is exactly 2.1 m wide. Multiple dimensions form a maximum box and preserve aspect ratio, so the model fits every constraint rather than being stretched independently. `placementOffset.y` adjusts the bottom-centre contact pivot; use small values to correct asset geometry, not to replace surface hit testing.
 
 ## 3. Model-viewer-only Nuxt installation
 
@@ -858,12 +890,14 @@ There is no compatibility alias. Replace the import/component and convert the tw
 ```vue
 <!-- After -->
 <script setup lang="ts">
+import type { NuxtArModel } from "#nuxt-immersive-ar";
+
 const model = {
   src: "/models/chair.glb",
   iosSrc: "/models/chair.usdz",
   alt: "A walnut dining chair",
   realWorldHeight: 0.9,
-};
+} satisfies NuxtArModel;
 </script>
 
 <template>
@@ -882,10 +916,10 @@ const model = {
 | --- | --- |
 | `ArExperience` | `NuxtArRoom` |
 | `modelSrc` | `model.src` |
-| `modelHeight` | `model.realWorldHeight` in metres |
+| `modelHeight` | `model.realWorldHeight`, `realWorldWidth`, or `realWorldDepth` in metres |
 | Implicit/no asset description | Required `model.alt` and optional `model.iosSrc` |
 | WebXR-only start | WebXR → model-viewer → inline selection |
 | One-pointer placement/rotation | `gestures` plus `NuxtArGestureSurface` |
 | Feature-local imports | Auto-registered `NuxtAr*` components or `#nuxt-immersive-ar` |
 
-The custom `model` slot still receives `preview` and `targetHeight`, but bounds-centering applies automatically only to the descriptor-driven GLB path. For animated or manually changed model graphs, call the exposed `recomputeBounds()` and `recenter()` methods.
+The custom `model` slot receives `preview`, `descriptor`, `targetHeight`, `targetWidth`, and `targetDepth`. For animated or manually changed model graphs, call the exposed `recomputeBounds()` and `recenter()` methods.

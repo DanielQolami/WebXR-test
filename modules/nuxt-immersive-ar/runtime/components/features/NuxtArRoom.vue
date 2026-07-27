@@ -11,7 +11,9 @@ import {
 } from "vue";
 import {
   acquireNuxtArResourceLease,
+  hasNuxtArModelDimensions,
   releaseNuxtArResourceLease,
+  resolveNuxtArModelScale,
 } from "../../core";
 import type { NuxtArPointerGestureOptions } from "../../composables/useNuxtArGestures";
 import type {
@@ -25,7 +27,7 @@ import type {
   NuxtArFeatureState,
 } from "../../types/controller";
 import type {
-  NuxtArModelDescriptor,
+  NuxtArModel,
   NuxtArOrbitControlsOptions,
 } from "../../types/model";
 import type {
@@ -43,6 +45,7 @@ import {
 } from "../../webxr/placementMath";
 import NuxtArGestureSurface from "../NuxtArGestureSurface.vue";
 import NuxtArRoomScene from "../room/internal/NuxtArRoomScene.vue";
+import NuxtArDevelopmentEngineBadge from "./internal/NuxtArDevelopmentEngineBadge.vue";
 
 interface NuxtArRoomLabels {
   launch: string;
@@ -55,12 +58,15 @@ interface NuxtArRoomLabels {
   zoomIn: string;
   zoomOut: string;
   recenter: string;
+  resetScale: string;
 }
 
 interface NuxtArRoomProps {
-  model: NuxtArModelDescriptor;
+  model: NuxtArModel;
   orbitControls?: boolean | NuxtArOrbitControlsOptions;
   gestures?: NuxtArPointerGestureOptions;
+  /** Keeps user yaw mutable after placement when true. */
+  allowRotationAfterPlacement?: boolean;
   engineOrder?: readonly NuxtArEngineId[];
   engineBindings?: Partial<Record<NuxtArEngineId, Readonly<Record<string, unknown>>>>;
   autoCheck?: boolean;
@@ -106,7 +112,11 @@ interface NuxtArModelViewerPublicInstance {
 interface NuxtArModelViewerElementLike extends HTMLElement {
   readonly canActivateAR: boolean;
   readonly loaded?: boolean;
+  scale: string;
+  readonly updateComplete?: Promise<unknown>;
   activateAR(): Promise<void>;
+  getDimensions(): { x: number; y: number; z: number };
+  updateFraming?(): void;
 }
 
 interface NuxtArRoomScenePublicInstance {
@@ -126,6 +136,7 @@ interface RuntimeArConfig {
 const props = withDefaults(defineProps<NuxtArRoomProps>(), {
   orbitControls: true,
   gestures: () => ({}),
+  allowRotationAfterPlacement: true,
   engineOrder: () => ["webxr", "model-viewer", "inline"],
   engineBindings: () => ({}),
   autoCheck: true,
@@ -170,6 +181,10 @@ const { controller } = context;
 const experienceRoot = shallowRef<HTMLElement | null>(null);
 const overlayRoot = shallowRef<HTMLElement | null>(null);
 const sceneRef = shallowRef<NuxtArRoomScenePublicInstance | null>(null);
+const gestureSurfaceRef = shallowRef<{
+  reset(): void;
+  resetScale(): void;
+} | null>(null);
 const modelViewerRef = shallowRef<NuxtArModelViewerPublicInstance | null>(null);
 const modelViewerElement = shallowRef<NuxtArModelViewerElementLike | null>(null);
 const modelViewerRegistered = shallowRef(false);
@@ -177,6 +192,7 @@ const modelViewerAssetReady = shallowRef(false);
 const modelViewerActivationInFlight = shallowRef(false);
 const modelViewerMayBePresenting = shallowRef(false);
 const modelViewerError = shallowRef<Error | null>(null);
+const modelViewerResolvedScale = shallowRef("1 1 1");
 const failedLaunchEngine = shallowRef<NuxtArEngineId | null>(null);
 const failedLaunchError = shallowRef<Error | null>(null);
 const activeEngine = shallowRef<NuxtArEngineId | null>("inline");
@@ -202,6 +218,7 @@ let modelViewerPreparationRevision = 0;
 let modelViewerLaunchRevision = 0;
 let modelViewerLaunchTerminalError: Error | null = null;
 let modelViewerCapabilityTimer: ReturnType<typeof setTimeout> | null = null;
+let modelViewerSizingRevision = 0;
 
 const labels = computed<NuxtArRoomLabels>(() => ({
   launch: props.labels.launch ?? "View in your space",
@@ -214,16 +231,36 @@ const labels = computed<NuxtArRoomLabels>(() => ({
   zoomIn: props.labels.zoomIn ?? "Zoom preview in",
   zoomOut: props.labels.zoomOut ?? "Zoom preview out",
   recenter: props.labels.recenter ?? "Recenter preview",
+  resetScale: props.labels.resetScale ?? "Reset size",
 }));
-const normalizedModelHeight = computed(() =>
-  normalizeModelHeight(props.model.realWorldHeight),
-);
 const hasCustomModel = computed(() => Boolean(slots.model));
 const statusContent = computed<StatusContent>(() => {
   if (failedLaunchEngine.value && failedLaunchError.value) {
     return {
       title: "AR could not start",
       body: `${failedLaunchError.value.message} Choose the fallback action to continue.`,
+    };
+  }
+
+  if (activeEngine.value === "model-viewer") {
+    return modelViewerActivationInFlight.value ?
+        {
+          title: "Opening your AR viewer",
+          body: "The device is handing the model to its native room-placement experience.",
+        } :
+        {
+          title: "AR viewer active",
+          body: "Placement and gestures are controlled by the device's native AR viewer.",
+        };
+  }
+
+  if (
+    controller.state.value.phase === "unsupported" &&
+    isRoomEngineReady("model-viewer")
+  ) {
+    return {
+      title: "AR is available on this device",
+      body: "View in your space will use the device's model-viewer AR mode because native WebXR is unavailable.",
     };
   }
 
@@ -265,6 +302,18 @@ const canLaunchPreferred = computed(() => {
 const modelViewerBindings = computed(() =>
   props.engineBindings["model-viewer"] ?? {},
 );
+const modelViewerBaseScale = computed(() =>
+  normalizeModelViewerScale(modelViewerBindings.value.scale),
+);
+const modelViewerArScale = computed(() => {
+  if (hasNuxtArModelDimensions(props.model)) {
+    return "fixed";
+  }
+
+  const binding = modelViewerBindings.value.arScale ??
+    modelViewerBindings.value["ar-scale"];
+  return typeof binding === "string" ? binding : undefined;
+});
 const webXrBindings = computed(() =>
   props.engineBindings.webxr ?? {},
 );
@@ -274,6 +323,29 @@ const previewRenderMode = computed(() =>
 const previewOrbitEnabled = computed(() =>
   props.orbitControls !== false && !controller.isSessionActive.value,
 );
+const statusIsError = computed(() =>
+  failedLaunchEngine.value !== null ||
+  (
+    activeEngine.value !== "model-viewer" &&
+    controller.phase.value === "error"
+  ) ||
+  (
+    activeEngine.value !== "model-viewer" &&
+    controller.phase.value === "unsupported" &&
+    !isRoomEngineReady("model-viewer")
+  ),
+);
+const gestureAriaLabel = computed(() => {
+  const twoPointerAction = props.gestures.twoPointerPan === "rotate" ?
+    "slide two pointers to rotate" :
+    "use two pointers to move";
+  const rotationAvailability =
+    !props.allowRotationAfterPlacement && controller.placed.value ?
+      "rotation is locked after placement" :
+      twoPointerAction;
+
+  return `Pinch to scale, ${rotationAvailability}, or tap to place`;
+});
 
 /** Keeps the inline/model-viewer path ready without mounting native WebXR. */
 watch(
@@ -294,15 +366,45 @@ watch(
 );
 
 watch(
-  () => props.model.realWorldHeight,
-  (modelHeight) => {
+  () => [
+    props.model.realWorldWidth,
+    props.model.realWorldHeight,
+    props.model.realWorldDepth,
+  ] as const,
+  (dimensions) => {
+    if (!import.meta.dev) {
+      return;
+    }
+
+    const dimensionNames = ["realWorldWidth", "realWorldHeight", "realWorldDepth"];
+
+    dimensions.forEach((dimension, index) => {
+      if (
+        dimension !== undefined &&
+        (
+          typeof dimension !== "number" ||
+          !Number.isFinite(dimension) ||
+          dimension <= 0
+        )
+      ) {
+        console.warn(
+          `[NuxtArRoom] model.${dimensionNames[index]} must be a finite positive metre value. Invalid values are ignored.`,
+        );
+      }
+    });
+
     if (
-      import.meta.dev &&
-        modelHeight !== undefined &&
-        normalizeModelHeight(modelHeight) !== modelHeight
+      props.model.realWorldHeight !== undefined &&
+      normalizeModelHeight(props.model.realWorldHeight) !== props.model.realWorldHeight
     ) {
       console.warn(
-        `[NuxtArRoom] model.realWorldHeight must be a finite positive metre value. Falling back to ${DEFAULT_MODEL_HEIGHT_METRES}.`,
+        `[NuxtArRoom] An invalid height uses ${DEFAULT_MODEL_HEIGHT_METRES} metres until loaded bounds provide the effective height.`,
+      );
+    }
+
+    if (props.model.iosSrc && hasNuxtArModelDimensions(props.model)) {
+      console.warn(
+        "[NuxtArRoom] Quick Look uses model.iosSrc at its authored physical scale. Omit iosSrc to let model-viewer generate a dimension-normalized USDZ, or export the USDZ at the requested dimensions.",
       );
     }
   },
@@ -312,6 +414,8 @@ watch(
 watch(
   () => props.model.src,
   () => {
+    ++modelViewerSizingRevision;
+    modelViewerResolvedScale.value = modelViewerBaseScale.value;
     modelViewerAssetReady.value = false;
     modelViewerError.value = null;
 
@@ -327,6 +431,24 @@ watch(
 watch(
   () => props.model.iosSrc,
   () => scheduleModelViewerCapabilityRefresh(),
+);
+
+/** Reapplies model-viewer normalization when physical dimension inputs change. */
+watch(
+  () => [
+    props.model.realWorldWidth,
+    props.model.realWorldHeight,
+    props.model.realWorldDepth,
+    modelViewerBaseScale.value,
+  ] as const,
+  () => {
+    modelViewerResolvedScale.value = modelViewerBaseScale.value;
+
+    if (modelViewerAssetReady.value) {
+      void applyModelViewerDimensions();
+    }
+  },
+  { immediate: true },
 );
 
 watch([failedLaunchEngine, fallbackReady], ([failed, ready], [wasFailed, wasReady]) => {
@@ -731,7 +853,9 @@ function getStatusContent(
     case "previewing": {
       return {
         title: "Surface found",
-        body: "Drag left or right to rotate. Tap without dragging to place.",
+        body: props.gestures.twoPointerPan === "rotate" ?
+          "Slide two fingers left or right to rotate. Tap without dragging to place." :
+          "Drag left or right to rotate. Tap without dragging to place.",
       };
     }
     case "placed": {
@@ -753,7 +877,9 @@ function getStatusContent(
 
       return {
         title: "Object anchored",
-        body: "Drag to rotate in place, or reposition to choose another surface.",
+        body: props.allowRotationAfterPlacement ?
+          "Drag to rotate in place, or reposition to choose another surface." :
+          "Rotation is locked. Reposition to choose another surface and orientation.",
       };
     }
     case "ending": {
@@ -813,6 +939,35 @@ async function startAr(): Promise<void> {
 
 function normalizeError(cause: unknown): Error {
   return cause instanceof Error ? cause : new Error(String(cause));
+}
+
+/** Preserves a valid upstream scale string as the feature's authored baseline. */
+function normalizeModelViewerScale(value: unknown): string {
+  return typeof value === "string" && value.trim().length > 0 ?
+    value :
+    "1 1 1";
+}
+
+/** Multiplies model-viewer's three numeric scale axes by one sizing factor. */
+function multiplyModelViewerScale(value: string, factor: number): string {
+  const values = value
+    .trim()
+    .split(/\s+/u)
+    .map(part => Number(part));
+  const axes = values.length === 1 ?
+      [values[0], values[0], values[0]] :
+    values;
+
+  if (
+    axes.length !== 3 ||
+    axes.some(axis => axis === undefined || !Number.isFinite(axis))
+  ) {
+    return `${factor} ${factor} ${factor}`;
+  }
+
+  return axes
+    .map(axis => (axis ?? 1) * factor)
+    .join(" ");
 }
 
 /** Records a failed privileged launch without starting another engine implicitly. */
@@ -888,6 +1043,51 @@ function scheduleModelViewerCapabilityRefresh(attempt = 0): void {
   }, 120);
 }
 
+/**
+ * Fits model-viewer's loaded GLB to the same physical dimensions as TresJS.
+ * Generated Quick Look USDZ exports retain this transform; explicit iosSrc
+ * assets remain author-scaled by the native viewer.
+ */
+async function applyModelViewerDimensions(): Promise<void> {
+  const element = modelViewerElement.value;
+
+  if (!element) {
+    return;
+  }
+
+  const revision = ++modelViewerSizingRevision;
+  const baseScale = modelViewerBaseScale.value;
+  element.scale = baseScale;
+  modelViewerResolvedScale.value = baseScale;
+  await element.updateComplete;
+
+  if (
+    revision !== modelViewerSizingRevision ||
+    modelViewerElement.value !== element ||
+    !hasNuxtArModelDimensions(props.model)
+  ) {
+    return;
+  }
+
+  const adjustment = resolveNuxtArModelScale(element.getDimensions(), props.model);
+
+  if (!Number.isFinite(adjustment) || adjustment <= 0) {
+    return;
+  }
+
+  const resolvedScale = multiplyModelViewerScale(baseScale, adjustment);
+  element.scale = resolvedScale;
+  modelViewerResolvedScale.value = resolvedScale;
+  await element.updateComplete;
+
+  if (
+    revision === modelViewerSizingRevision &&
+    modelViewerElement.value === element
+  ) {
+    element.updateFraming?.();
+  }
+}
+
 /** Prepares whichever lazy model-viewer instance is currently mounted. */
 async function prepareModelViewer(
   adapter: NuxtArModelViewerPublicInstance,
@@ -907,8 +1107,22 @@ async function prepareModelViewer(
 
     modelViewerElement.value = element;
     modelViewerRegistered.value = true;
-    modelViewerAssetReady.value = element.loaded === true;
+    modelViewerAssetReady.value = false;
     modelViewerError.value = null;
+
+    if (element.loaded === true) {
+      const preparedSource = props.model.src;
+      await applyModelViewerDimensions();
+
+      if (
+        modelViewerElement.value === element &&
+        props.model.src === preparedSource &&
+        element.loaded === true
+      ) {
+        modelViewerAssetReady.value = true;
+      }
+    }
+
     scheduleModelViewerCapabilityRefresh();
   }
   catch (cause) {
@@ -923,9 +1137,22 @@ async function prepareModelViewer(
 }
 
 /** Marks the current asset loaded before reading model-viewer's AR-mode result. */
-function handleModelViewerLoad(): void {
-  modelViewerAssetReady.value = true;
+async function handleModelViewerLoad(): Promise<void> {
+  const loadedElement = modelViewerElement.value;
+  const loadedSource = props.model.src;
+  modelViewerAssetReady.value = false;
   modelViewerError.value = null;
+  await applyModelViewerDimensions();
+
+  if (
+    loadedElement &&
+    modelViewerElement.value === loadedElement &&
+    props.model.src === loadedSource &&
+    loadedElement.loaded === true
+  ) {
+    modelViewerAssetReady.value = true;
+  }
+
   scheduleModelViewerCapabilityRefresh();
 }
 
@@ -1276,6 +1503,18 @@ function zoomPreviewBy(factor: number): void {
   sceneRef.value?.zoomPreviewBy(factor);
 }
 
+/** Restores the descriptor-authored physical size during native WebXR. */
+function resetScale(): void {
+  controller.resetScale();
+  gestureSurfaceRef.value?.resetScale();
+}
+
+/** Clears placement and the gesture classifier's accumulated transforms. */
+function reposition(): void {
+  controller.reset();
+  gestureSurfaceRef.value?.reset();
+}
+
 onMounted(() => {
   document.addEventListener("visibilitychange", handleDocumentVisibilityChange);
   window.addEventListener("focus", handlePageShow);
@@ -1350,6 +1589,8 @@ defineExpose({
   recomputeBounds,
   rotatePreviewBy,
   zoomPreviewBy,
+  resetScale,
+  reposition,
 });
 </script>
 
@@ -1370,12 +1611,12 @@ defineExpose({
       >
         <NuxtArRoomScene
           ref="sceneRef"
-          :model-src="props.model.src"
-          :model-height="normalizedModelHeight"
+          :model="props.model"
           :has-custom-model="hasCustomModel"
           :orbit-controls="props.orbitControls"
           :web-xr-enabled="webXrEnabled"
           :auto-check="props.autoCheck && webXrEnabled"
+          :allow-rotation-after-placement="props.allowRotationAfterPlacement"
           :web-xr-bindings="webXrBindings"
         >
           <template v-slot:model="modelSlotProps">
@@ -1404,7 +1645,9 @@ defineExpose({
         :src="props.model.src"
         :ios-src="props.model.iosSrc"
         :alt="props.model.alt"
+        :scale="modelViewerResolvedScale"
         :ar="true"
+        :ar-scale="modelViewerArScale"
         ar-modes="webxr scene-viewer quick-look"
         @ar-status="handleModelViewerArStatus"
         @load="handleModelViewerLoad"
@@ -1422,12 +1665,18 @@ defineExpose({
         },
       ]"
     >
+      <NuxtArDevelopmentEngineBadge
+        :engine="activeEngine"
+        contained
+      />
+
       <NuxtArGestureSurface
         v-if="controller.gestureEnabled.value"
+        ref="gestureSurfaceRef"
         :class="$style.gestureSurface"
         :disabled="props.disabled"
         :options="props.gestures"
-        aria-label="Drag to rotate, pinch to scale, use two pointers to move, or tap to place"
+        :aria-label="gestureAriaLabel"
         @tap="handleTap"
         @rotate="handleRotate"
         @scale="handleScale"
@@ -1447,8 +1696,7 @@ defineExpose({
               [$style.statusDotReady]:
                 controller.hasSurface.value || controller.placed.value,
               [$style.statusDotError]:
-                controller.phase.value === 'error'
-                || controller.phase.value === 'unsupported',
+                statusIsError,
             },
           ]"
           aria-hidden="true"
@@ -1529,9 +1777,20 @@ defineExpose({
             :disabled="props.disabled"
             type="button"
             @beforexrselect="blockXrSelect"
-            @click="controller.reset"
+            @click="reposition"
           >
             {{ labels.reposition }}
+          </button>
+
+          <button
+            v-if="controller.isSessionActive.value && controller.scaleModified.value"
+            :class="$style.button"
+            :disabled="props.disabled"
+            type="button"
+            @beforexrselect="blockXrSelect"
+            @click="resetScale"
+          >
+            {{ labels.resetScale }}
           </button>
 
           <button

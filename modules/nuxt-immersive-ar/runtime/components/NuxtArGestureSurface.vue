@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, watch } from "vue";
+import { computed, onBeforeUnmount, watch } from "vue";
 import type { NuxtArPointerGestureOptions } from "../composables/useNuxtArGestures";
 import { useNuxtArGestures } from "../composables/useNuxtArGestures";
 
@@ -51,6 +51,9 @@ const gestureOptions: NuxtArPointerGestureOptions = {
   },
   get translationSpeed() {
     return props.options.translationSpeed;
+  },
+  get twoPointerPan() {
+    return props.options.twoPointerPan;
   },
   get wheelZoom() {
     return props.options.wheelZoom;
@@ -115,6 +118,8 @@ watch(isDisabled, (disabled) => {
     controls.reset();
   }
 });
+
+onBeforeUnmount(() => controls.reset());
 
 function blockXrSelect(event: Event): void {
   if (!isDisabled.value && props.options.preventDefault !== false) {
@@ -205,6 +210,7 @@ defineExpose({
   selection: controls.selection,
   clearSelection: controls.clearSelection,
   replaceSelection: controls.replaceSelection,
+  resetScale: controls.resetScale,
   reset: controls.reset,
 });
 </script>

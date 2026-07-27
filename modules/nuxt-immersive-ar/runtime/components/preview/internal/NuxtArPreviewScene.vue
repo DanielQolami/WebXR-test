@@ -3,14 +3,14 @@ import type { Group, Object3D, PerspectiveCamera } from "three";
 import { Box3, MathUtils, Sphere, Vector3 } from "three";
 import { computed, nextTick, onMounted, shallowRef, watch } from "vue";
 import type {
-  NuxtArModelDescriptor,
+  NuxtArModel,
   NuxtArOrbitControlsOptions,
 } from "../../../types";
 import NuxtArPreviewAsset from "./NuxtArPreviewAsset.vue";
 import NuxtArPreviewOrbitControls from "./NuxtArPreviewOrbitControls.vue";
 
 interface Props {
-  model: NuxtArModelDescriptor;
+  model: NuxtArModel;
   orbitControls: boolean | NuxtArOrbitControlsOptions;
   aspect: number;
   active: boolean;
@@ -38,7 +38,7 @@ const emit = defineEmits<{
 
 defineSlots<{
   model?: (props: {
-    descriptor: NuxtArModelDescriptor;
+    descriptor: NuxtArModel;
     recomputeBounds: () => void;
   }) => unknown;
 }>();

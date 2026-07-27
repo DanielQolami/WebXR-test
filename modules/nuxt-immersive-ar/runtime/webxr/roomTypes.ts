@@ -1,4 +1,5 @@
 import type { ComputedRef, ShallowRef } from "vue";
+import type { NuxtArModel } from "../types/model";
 
 /**
  * Describes the placement-owned values passed to a custom TresJS model slot.
@@ -8,7 +9,10 @@ import type { ComputedRef, ShallowRef } from "vue";
  */
 interface ArModelSlotProps {
   preview: boolean;
+  descriptor: NuxtArModel;
   targetHeight: number;
+  targetWidth?: number;
+  targetDepth?: number;
 }
 
 /** Names each user-visible stage in the AR session lifecycle. */
@@ -91,6 +95,7 @@ interface ArRuntimeCommands {
   requestPlacement(): void;
   rotateByPixels(deltaX: number): void;
   scaleBy(factor: number): void;
+  resetScale(): void;
   translateByPixels(deltaX: number, deltaY: number): void;
 }
 
@@ -108,6 +113,8 @@ interface ArController {
   readonly gestureEnabled: ComputedRef<boolean>;
   readonly hasSurface: ComputedRef<boolean>;
   readonly placed: ComputedRef<boolean>;
+  readonly scale: Readonly<ShallowRef<number>>;
+  readonly scaleModified: ComputedRef<boolean>;
   readonly canStart: ComputedRef<boolean>;
   readonly canCheckAgain: ComputedRef<boolean>;
   checkSupport(): Promise<void>;
@@ -117,6 +124,7 @@ interface ArController {
   requestPlacement(): void;
   rotateByPixels(deltaX: number): void;
   scaleBy(factor: number): void;
+  resetScale(): void;
   translateByPixels(deltaX: number, deltaY: number): void;
 }
 
@@ -124,6 +132,7 @@ interface ArController {
 interface ArRuntimePort {
   setState(state: ArSessionState): void;
   setModelState(state: ArModelState): void;
+  setScale(scale: number): void;
   attachCommands(commands: ArRuntimeCommands): void;
   detachCommands(commands: ArRuntimeCommands): void;
 }

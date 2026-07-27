@@ -51,7 +51,7 @@ The module disables `autoRotate` when `prefers-reduced-motion: reduce` matches u
 | Short release below the threshold | `pending` → `idle` | `onTap(event)`. |
 | One pointer beyond the threshold | `rotating` | Incremental `onRotate(deltaX, deltaY, event)`. |
 | Second pointer down | `transforming` | Cancels tap candidacy and records distance/centroid baselines. |
-| Two-pointer movement | `transforming` | Incremental `onScale(factor, event)` and `onTranslate(deltaX, deltaY, event)`. |
+| Two-pointer movement | `transforming` | Incremental `onScale(factor, event)` plus translation, or rotation when `twoPointerPan: "rotate"`. |
 | Wheel | Current phase | Constrained `onScale(factor, event)` unless `wheelZoom` is false. |
 | Cancel, lost capture, or final release | `idle` | Clears owned samples; `onEnd()` runs. |
 
@@ -64,6 +64,7 @@ Only tracked `pointerId` values participate. Geometry uses the first two tracked
 | `tapMaxDuration` | `500` ms | Longest tap. |
 | `rotationSpeed` | `1` | Multiplier for incremental pointer deltas. |
 | `translationSpeed` | `1` | Multiplier for two-pointer centroid deltas. |
+| `twoPointerPan` | `"translate"` | Map two-pointer centroid movement to `onTranslate` or `onRotate`; pinch scaling remains active in both modes. |
 | `minimumScale` | `0.25` | Lower virtual-scale clamp. |
 | `maximumScale` | `4` | Upper virtual-scale clamp. |
 | `wheelScaleSpeed` | `0.0015` | Converts wheel delta with an exponential curve. |
@@ -114,15 +115,24 @@ Built-in keyboard commands are:
 
 These are transform alternatives, not a complete placement UI. Add semantic buttons for Place, Reposition, Reset, Select next object, and Stop AR. Announce only mode/placement results through a polite live region; per-pixel announcements are unusable.
 
-For `NuxtArRoom`, the default overlay already maps tap to placement, one pointer to yaw, pinch to scale, and two pointers to horizontal translation. A custom button can use the exposed specialized controller:
+For `NuxtArRoom`, the default overlay maps tap to placement, one pointer to yaw, pinch to scale, and two pointers to horizontal translation. Set `gestures.twoPointerPan` to `"rotate"` when a two-finger left/right slide should rotate instead. The built-in Reset size button appears when WebXR's object scale differs from `1` and resets both the Three.js transform and the gesture classifier's cumulative scale.
+
+Set `allowRotationAfterPlacement` to false to accept preview yaw before placement and reject pointer, pen, touch, and keyboard rotation after the first placement. Reposition resets the placement transform and permits orientation for the next placement. Translation and scaling remain available; use `translationSpeed: 0` plus `minimumScale: 1`/`maximumScale: 1`, or a custom action slot, when a fully immutable placed object is required.
+
+A custom button can use the exposed specialized controller:
 
 ```ts
 interface RoomExpose {
+  reposition(): void;
+  resetScale(): void;
   webXrController: {
     hasSurface: Readonly<{ value: boolean }>;
     placed: Readonly<{ value: boolean }>;
+    scale: Readonly<{ value: number }>;
+    scaleModified: Readonly<{ value: boolean }>;
     requestPlacement(): void;
     reset(): void;
+    resetScale(): void;
   };
 }
 
@@ -133,9 +143,15 @@ function placeFromButton(room: RoomExpose | null): void {
 }
 
 function replaceFromButton(room: RoomExpose | null): void {
-  room?.webXrController.reset();
+  room?.reposition();
+}
+
+function resetSize(room: RoomExpose | null): void {
+  room?.resetScale();
 }
 ```
+
+Prefer Room's `reposition()` and `resetScale()` exposes because they synchronize the scene transform and gesture classifier. When bypassing Room and wiring the specialized controller directly, also call the gesture surface's `reset()` or `resetScale()` as appropriate.
 
 ## Headless event binding
 
@@ -444,6 +460,8 @@ If one physical action can hit both the overlay and XR session, call `preventDef
 With `camera-controls`, `<model-viewer>` owns orbit, zoom, pan policy, interaction prompts, camera limits, and its `camera-change`/`interact-stopped` events. Configure its documented attributes/properties and use the raw element methods; do not treat it as a TresJS `Object3D`.
 
 Do not overlay `NuxtArGestureSurface` on a model-viewer that still has native camera controls. If the application deliberately replaces native control, disable `camera-controls`, provide equivalent focus/keyboard/buttons, and test screen readers and touch scrolling. Once Scene Viewer or Quick Look opens, the native app owns placement and gestures.
+
+Room fixes model-viewer scaling when physical dimensions are declared, because an external native viewer cannot host the page's Reset size control. An explicit `iosSrc` still owns its authored dimensions. If native user scaling is required instead, integrate `NuxtArModelViewer` directly and accept the platform viewer's own reset/placement UX.
 
 ## Scroll, browser zoom, and pointer capture
 

@@ -110,6 +110,15 @@ Do not add compatibility aliases for the removed `ArExperience` API.
 - Recompute model bounds only when the asset or developer request changes.
   Keep bounds-centering distinct from bottom-center room placement, cap DPR,
   pause offscreen previews, and dispose OrbitControls when disabled.
+- Preserve `NuxtArModel`'s uniform physical-size contract across TresJS,
+  WebXR, and generated model-viewer USDZ. Treat an explicit `iosSrc` and Scene
+  Viewer source as author-scaled assets; never claim a web transform changes
+  those external files.
+- Keep Room's user scale and gesture classifier reset together. Respect
+  `twoPointerPan`, placement offsets, and rotation-after-placement policy in
+  pointer, keyboard, status, and documentation paths.
+- Keep the development engine badge accurate for every feature façade and
+  absent from production behavior.
 
 ## Maintain target provenance
 

@@ -72,6 +72,8 @@ export default defineNuxtConfig({
 
 The module auto-registers the enabled `NuxtAr*` components and composables. It also generates a conditional `#nuxt-immersive-ar` barrel for explicit imports and types. Exports belonging to disabled engines/features are intentionally absent.
 
+Use `satisfies NuxtArModel` for reusable Room/Preview descriptors. `realWorldWidth`, `realWorldHeight`, and `realWorldDepth` normalize a GLB with one uniform scale; multiple dimensions are maximum constraints. `placementOffset` adjusts the WebXR bottom-centre floor pivot in metres. See the [Room model contract](./API.md#nuxtarmodel-dimensions-and-floor-offset).
+
 ## Complete module options
 
 ```ts
@@ -187,6 +189,8 @@ Nuxt setup resolves package metadata and generates registration code, but it doe
 | Stop/unmount/route change | End sessions/tracks/watchers/loops and release adapter-owned resources. |
 
 Each optional engine loader uses a separate dynamic client import. Feature façades resolve lazy raw components. The generated barrel omits disabled engines, so a model-viewer-only configuration does not import the module's TresJS, application-Three.js, WebXR, MindAR, AR.js, or LocAR implementation chunks. The standard model-viewer distribution is loaded dynamically with its encapsulated renderer; it is not vendored, checksummed, patched, or forced to use the application's Three.js.
+
+Feature status belongs to the selected engine, not to the first capability probe. For example, iOS may correctly report native WebXR unavailable while the connected model-viewer fallback is ready or presenting Quick Look; Room reports the fallback as available/active instead of leaving a WebXR error in its live status region. Development-only engine badges make this ownership visible and are absent from production output.
 
 ## Security, privacy, assets, and deployment
 

@@ -22,6 +22,7 @@ function createArContext(): ArContext {
   const modelState = shallowRef<ArModelState>({
     status: "idle",
   });
+  const scale = shallowRef(1);
 
   let activeCommands: ArRuntimeCommands | null = null;
 
@@ -39,6 +40,7 @@ function createArContext(): ArContext {
       state.value.phase === "previewing" || state.value.phase === "placed",
   );
   const placed = computed(() => state.value.phase === "placed");
+  const scaleModified = computed(() => Math.abs(scale.value - 1) > 0.001);
   const canStart = computed(
     () =>
       state.value.phase === "ready" ||
@@ -68,6 +70,8 @@ function createArContext(): ArContext {
     gestureEnabled,
     hasSurface,
     placed,
+    scale: readonly(scale),
+    scaleModified,
     canStart,
     canCheckAgain,
     checkSupport() {
@@ -91,6 +95,9 @@ function createArContext(): ArContext {
     scaleBy(factor) {
       requireCommands().scaleBy(factor);
     },
+    resetScale() {
+      requireCommands().resetScale();
+    },
     translateByPixels(deltaX, deltaY) {
       requireCommands().translateByPixels(deltaX, deltaY);
     },
@@ -102,6 +109,9 @@ function createArContext(): ArContext {
     },
     setModelState(nextState) {
       modelState.value = nextState;
+    },
+    setScale(nextScale) {
+      scale.value = nextScale;
     },
     attachCommands(commands) {
       activeCommands = commands;

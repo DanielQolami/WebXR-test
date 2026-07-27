@@ -9,6 +9,7 @@ import type {
 } from "../types";
 import { provideNuxtArController } from "../core";
 import { useNuxtArController } from "../composables/useNuxtArController";
+import NuxtArDevelopmentEngineBadge from "./features/internal/NuxtArDevelopmentEngineBadge.vue";
 
 interface Props {
   /** A stable profile; remount the provider when replacing its engine strategies. */
@@ -93,6 +94,8 @@ defineExpose(controller);
 </script>
 
 <template>
+  <NuxtArDevelopmentEngineBadge :engine="controller.activeEngine.value" />
+
   <slot
     :controller="controller"
     :state="controller.state.value"
