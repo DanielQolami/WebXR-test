@@ -110,6 +110,7 @@ Record browser/app version, OS/device, installed module versions, connection/sec
 
 | Device/runtime | Required checks | Pass evidence |
 | --- | --- | --- |
+| Desktop/non-AR browser | Complete TresJS preview load; WebXR absence; model-viewer platform probe; terminal unsupported copy; transient probe failure | Preview remains interactive; capability probing never appears as model loading; no false launch or terminal retry action; status directs visitors to Chrome on supported Android or Safari on supported iPhone |
 | Android Chrome native WebXR | WebXR selected ahead of model-viewer; no-hit scanning preview; hit-test reticle; near-camera rendering; tap/place; fixed-pose and anchor paths; rotation/pinch/two-pointer move; optional module absence; exit/re-enter | Session starts from click, the model remains visible while scanning and when approached outside its mesh, the reticle appears only for a valid surface, placement scale is credible, optional absence is nonfatal, tracks/session/anchors end cleanly |
 | Android model-viewer / Scene Viewer | Known-unsupported WebXR launches connected fallback from same click; Scene Viewer handoff; cancel/back/return; author-scaled GLB/material/scale | No lost activation, understandable external transition, return leaves page/controller consistent |
 | iOS Safari and supported iPhone browsers / Quick Look | Explicit author-scaled `iosSrc`; Safari generated-USDZ path; Quick Look handoff; default and explicit `ar-scale`; asset preparation; cancel/return; status ownership; orientation; safe areas; no WebXR assumption | Native viewer opens from click and displays the model, authored size is correct when claimed, loading is visible before handoff, Room does not retain a WebXR-unavailable status while model-viewer owns launch, page remains usable after return |
@@ -127,6 +128,10 @@ Test portrait and landscape, reduced motion, browser zoom/text scaling, high-DPR
 | Scenario | Expected module behavior | Application acceptance |
 | --- | --- | --- |
 | Server render | No browser engine/global evaluation; capabilities unknown | Useful semantic status/fallback HTML; no hydration mismatch |
+| All configured immersive engines unavailable | Inline preview remains available; no model-loading state, AR launch, or terminal retry is exposed | Show the supported Android Chrome/iPhone Safari guidance without a permission prompt |
+| model-viewer capability selection pending | Capability remains unknown and the Room reports support checking | Do not set `aria-busy` or show “Preparing AR model…” until an AR mode is positively selected |
+| model-viewer AR mode selected, asset pending | Capability remains advisory-unknown until the connected asset is ready | Show model preparation progress, then enable the action without losing transient user activation |
+| Transient capability probe failure | Engine remains unknown with `probe-error` and an explicit retry path | “Check again” performs a fresh permission-free probe |
 | Insecure HTTP context | Capability unavailable with `insecure-context` | Explain HTTPS; do not show a permission loop |
 | `xr-spatial-tracking=()` | WebXR unavailable | Preserve restriction; offer configured fallback |
 | `camera=()` or iframe camera block | Camera engines unavailable/launch denied | No silent second engine; accessible non-camera fallback |

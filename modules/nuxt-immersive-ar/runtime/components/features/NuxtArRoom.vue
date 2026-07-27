@@ -108,6 +108,12 @@ type ModelViewerArStatus = "failed" |
   "object-placed" |
   "session-started";
 
+/** Separates platform AR selection from the model asset's loading lifecycle. */
+type ModelViewerCapabilityPhase = "idle" |
+  "checking" |
+  "available" |
+  "unavailable";
+
 type ModelViewerArStatusEvent = CustomEvent<{
   readonly status: ModelViewerArStatus;
 }>;
@@ -206,6 +212,13 @@ const modelViewerRef = shallowRef<NuxtArModelViewerPublicInstance | null>(null);
 const modelViewerElement = shallowRef<NuxtArModelViewerElementLike | null>(null);
 const modelViewerRegistered = shallowRef(false);
 const modelViewerAssetReady = shallowRef(false);
+const modelViewerCapabilityPhase = shallowRef<ModelViewerCapabilityPhase>(
+  modelViewerModuleEnabled &&
+  props.engineOrder.includes("model-viewer") &&
+  props.autoCheck ?
+    "checking" :
+    "idle",
+);
 const modelViewerActivationInFlight = shallowRef(false);
 const modelViewerMayBePresenting = shallowRef(false);
 const modelViewerError = shallowRef<Error | null>(null);
@@ -237,6 +250,7 @@ let capabilityRevision = 0;
 let modelViewerLeaseHeld = false;
 let modelViewerPageWasHidden = false;
 let modelViewerPreparationRevision = 0;
+let modelViewerCapabilityRevision = 0;
 let modelViewerLaunchRevision = 0;
 let modelViewerLaunchTerminalError: Error | null = null;
 let modelViewerCapabilityTimer: ReturnType<typeof setTimeout> | null = null;
@@ -265,6 +279,43 @@ const webXrEnabled = computed(() =>
 const modelViewerEnabled = computed(() =>
   modelViewerModuleEnabled && props.engineOrder.includes("model-viewer"),
 );
+const immersiveEngineIds = computed<NuxtArEngineId[]>(() => {
+  const engines: NuxtArEngineId[] = [];
+
+  if (webXrEnabled.value) {
+    engines.push("webxr");
+  }
+
+  if (modelViewerEnabled.value) {
+    engines.push("model-viewer");
+  }
+
+  return engines;
+});
+const allImmersiveEnginesUnavailable = computed(() =>
+  immersiveEngineIds.value.length > 0 &&
+  immersiveEngineIds.value.every((engine) => {
+    const status = capabilities.value.engines[engine]?.status;
+    return status === "unavailable" || status === "misconfigured";
+  }),
+);
+const hasAvailableImmersiveEngine = computed(() =>
+  immersiveEngineIds.value.some(
+    engine => capabilities.value.engines[engine]?.status === "available",
+  ),
+);
+const capabilityCheckInFlight = computed(() =>
+  props.autoCheck &&
+  (
+    controller.state.value.phase === "checking" ||
+    modelViewerCapabilityPhase.value === "checking"
+  ),
+);
+const canRetryCapabilityCheck = computed(() =>
+  webXrEnabled.value &&
+  controller.state.value.phase === "error" &&
+  controller.state.value.recovery === "check-support",
+);
 const fallbackEngine = computed(() =>
   findRoomEngineAfter(failedLaunchEngine.value ?? "webxr"),
 );
@@ -288,9 +339,12 @@ const canLaunchPreferred = computed(() => {
   }
 
   const engine = selectedLaunchEngine.value;
-  return engine !== null &&
-    (engine !== "inline" || failedLaunchEngine.value !== null) &&
-    isRoomEngineReady(engine);
+  if (engine === null || engine === "inline" || !isRoomEngineReady(engine)) {
+    return false;
+  }
+
+  return !props.autoCheck ||
+    capabilities.value.engines[engine]?.status === "available";
 });
 const modelViewerBindings = computed(() =>
   props.engineBindings["model-viewer"] ?? {},
@@ -326,8 +380,9 @@ const modelViewerNeeded = computed(() =>
 );
 const modelViewerLoading = computed(() =>
   modelViewerNeeded.value &&
+  modelViewerCapabilityPhase.value === "available" &&
   !modelViewerError.value &&
-  (!modelViewerRegistered.value || !modelViewerAssetReady.value),
+  !modelViewerAssetReady.value,
 );
 const isModelLoading = computed(() =>
   tresModelLoading.value ||
@@ -369,15 +424,28 @@ const previewOrbitEnabled = computed(() =>
   !isModelLoading.value,
 );
 const statusContent = computed<StatusContent>(() => {
-  if (failedLaunchEngine.value && failedLaunchError.value) {
+  if (controller.modelState.value.status === "error") {
+    return getStatusContent(controller.state.value, controller.modelState.value);
+  }
+
+  if (allImmersiveEnginesUnavailable.value) {
     return {
-      title: "AR could not start",
-      body: `${failedLaunchError.value.message} Choose the fallback action to continue.`,
+      title: "AR is not available on this device",
+      body: "Open this page in Chrome on a supported Android phone, or Safari on a supported iPhone, to experience it in AR.",
     };
   }
 
-  if (controller.modelState.value.status === "error") {
-    return getStatusContent(controller.state.value, controller.modelState.value);
+  if (failedLaunchEngine.value && failedLaunchError.value) {
+    const hasImmersiveFallback = fallbackEngine.value !== null &&
+      fallbackEngine.value !== "inline" &&
+      fallbackReady.value;
+
+    return {
+      title: "AR could not start",
+      body: hasImmersiveFallback ?
+        `${failedLaunchError.value.message} Choose the fallback action to continue.` :
+        failedLaunchError.value.message,
+    };
   }
 
   if (isModelLoading.value) {
@@ -396,6 +464,13 @@ const statusContent = computed<StatusContent>(() => {
     };
   }
 
+  if (capabilityCheckInFlight.value && !hasAvailableImmersiveEngine.value) {
+    return {
+      title: "Checking AR support",
+      body: "The browser is checking for an available augmented-reality mode.",
+    };
+  }
+
   if (
     controller.state.value.phase === "unsupported" &&
     isRoomEngineReady("model-viewer")
@@ -409,6 +484,7 @@ const statusContent = computed<StatusContent>(() => {
   return getStatusContent(controller.state.value, controller.modelState.value);
 });
 const statusIsError = computed(() =>
+  allImmersiveEnginesUnavailable.value ||
   failedLaunchEngine.value !== null ||
   (
     activeEngine.value !== "model-viewer" &&
@@ -417,6 +493,8 @@ const statusIsError = computed(() =>
   (
     activeEngine.value !== "model-viewer" &&
     controller.phase.value === "unsupported" &&
+    modelViewerCapabilityPhase.value !== "checking" &&
+    modelViewerCapabilityPhase.value !== "available" &&
     !isRoomEngineReady("model-viewer")
   ),
 );
@@ -511,7 +589,7 @@ watch(
       clearLaunchFailure();
     }
 
-    scheduleModelViewerCapabilityRefresh();
+    restartModelViewerCapabilityProbe();
   },
 );
 
@@ -531,7 +609,7 @@ watch(
 /** A USDZ change reruns AR-mode selection without invalidating the loaded GLB. */
 watch(
   () => props.model.iosSrc,
-  () => scheduleModelViewerCapabilityRefresh(),
+  () => restartModelViewerCapabilityProbe(),
 );
 
 /** Reapplies model-viewer normalization when physical dimension inputs change. */
@@ -632,7 +710,11 @@ watch(
 );
 
 watch(
-  [modelViewerRegistered, modelViewerAssetReady, modelViewerError],
+  [
+    modelViewerRegistered,
+    modelViewerAssetReady,
+    modelViewerError,
+  ],
   () => {
     publishCapabilities(controller.state.value);
     synchronizeFeatureState(controller.state.value);
@@ -644,12 +726,18 @@ watch(
   modelViewerRef,
   (adapter) => {
     const revision = ++modelViewerPreparationRevision;
+    ++modelViewerCapabilityRevision;
+    clearModelViewerCapabilityTimer();
     modelViewerElement.value = null;
     modelViewerRegistered.value = false;
     modelViewerAssetReady.value = false;
+    modelViewerCapabilityPhase.value = adapter && props.autoCheck ?
+      "checking" :
+      "idle";
 
     if (!adapter) {
-      scheduleModelViewerCapabilityRefresh();
+      publishCapabilities(controller.state.value);
+      synchronizeFeatureState(controller.state.value);
       return;
     }
 
@@ -677,7 +765,13 @@ watch(
   () => props.autoCheck,
   (autoCheck, previousAutoCheck) => {
     if (autoCheck && !previousAutoCheck) {
+      restartModelViewerCapabilityProbe();
       void checkSupportAgain();
+      return;
+    }
+
+    if (!autoCheck) {
+      restartModelViewerCapabilityProbe();
     }
   },
 );
@@ -729,6 +823,15 @@ function publishCapabilities(state: ArSessionState): void {
       };
     }
 
+    if (state.phase === "error" && state.recovery === "check-support") {
+      return {
+        engine: "webxr",
+        status: "unknown",
+        reason: "probe-error",
+        message: state.message,
+      };
+    }
+
     return {
       engine: "webxr",
       status: "available",
@@ -753,7 +856,11 @@ function publishCapabilities(state: ArSessionState): void {
       };
     }
 
-    if (!modelViewerRegistered.value || !modelViewerAssetReady.value) {
+    if (
+      !modelViewerRegistered.value ||
+      modelViewerCapabilityPhase.value === "idle" ||
+      modelViewerCapabilityPhase.value === "checking"
+    ) {
       return {
         engine: "model-viewer",
         status: "unknown",
@@ -761,14 +868,21 @@ function publishCapabilities(state: ArSessionState): void {
       };
     }
 
-    const isAvailable = modelViewerElement.value?.canActivateAR === true;
-
-    if (!isAvailable) {
+    if (modelViewerCapabilityPhase.value === "unavailable") {
       return {
         engine: "model-viewer",
         status: "unavailable",
         reason: "unsupported-session",
         message: "model-viewer cannot activate an AR mode for this asset and device.",
+      };
+    }
+
+    if (!modelViewerAssetReady.value) {
+      return {
+        engine: "model-viewer",
+        status: "unknown",
+        reason: "support-unknown",
+        message: "model-viewer supports AR on this device and is preparing the asset.",
       };
     }
 
@@ -796,10 +910,13 @@ function publishCapabilities(state: ArSessionState): void {
     });
   }
 
+  const checking = state.phase === "checking" ||
+    modelViewerCapabilityPhase.value === "checking";
+
   capabilities.value = Object.freeze({
     engines: Object.freeze(engines),
-    checkedAt: state.phase === "checking" ? null : Date.now(),
-    checking: state.phase === "checking",
+    checkedAt: checking ? null : Date.now(),
+    checking,
     revision: ++capabilityRevision,
   });
   emit("capabilities", capabilities.value);
@@ -857,6 +974,18 @@ function synchronizeFeatureState(state: ArSessionState): void {
     case "unsupported": {
       if (fallbackReady.value) {
         setFeatureState({ status: "ready" });
+      }
+      else if (
+        modelViewerEnabled.value &&
+        (
+          modelViewerCapabilityPhase.value === "checking" ||
+          (
+            modelViewerCapabilityPhase.value === "available" &&
+            !modelViewerAssetReady.value
+          )
+        )
+      ) {
+        setFeatureState({ status: "checking" });
       }
       else {
         setFeatureState({
@@ -1109,28 +1238,89 @@ function releaseModelViewerLease(): void {
   releaseNuxtArResourceLease(modelViewerLeaseOwner);
 }
 
-/** Rechecks briefly because model-viewer's AR-mode selection is asynchronous. */
-function scheduleModelViewerCapabilityRefresh(attempt = 0): void {
+/** Clears the one owned timer used for asynchronous model-viewer AR selection. */
+function clearModelViewerCapabilityTimer(): void {
   if (modelViewerCapabilityTimer) {
     clearTimeout(modelViewerCapabilityTimer);
     modelViewerCapabilityTimer = null;
   }
+}
 
+/** Publishes a platform-probe transition without treating it as asset loading. */
+function setModelViewerCapabilityPhase(
+  phase: ModelViewerCapabilityPhase,
+): void {
+  modelViewerCapabilityPhase.value = phase;
   publishCapabilities(controller.state.value);
   synchronizeFeatureState(controller.state.value);
+}
 
+/** Rechecks briefly because model-viewer's AR-mode selection is asynchronous. */
+function pollModelViewerCapability(
+  revision: number,
+  attempt = 0,
+): void {
   if (
-    !modelViewerAssetReady.value ||
-    modelViewerElement.value?.canActivateAR === true ||
-    attempt >= 10
+    revision !== modelViewerCapabilityRevision ||
+    !modelViewerEnabled.value ||
+    !modelViewerRegistered.value ||
+    !modelViewerElement.value
   ) {
     return;
   }
 
+  if (modelViewerElement.value.canActivateAR === true) {
+    setModelViewerCapabilityPhase("available");
+    return;
+  }
+
+  if (attempt >= 10) {
+    setModelViewerCapabilityPhase("unavailable");
+    return;
+  }
+
+  setModelViewerCapabilityPhase("checking");
   modelViewerCapabilityTimer = setTimeout(() => {
     modelViewerCapabilityTimer = null;
-    scheduleModelViewerCapabilityRefresh(attempt + 1);
+    pollModelViewerCapability(revision, attempt + 1);
   }, 120);
+}
+
+/** Invalidates model-viewer's cached platform result after relevant changes. */
+function restartModelViewerCapabilityProbe(force = false): void {
+  const revision = ++modelViewerCapabilityRevision;
+  clearModelViewerCapabilityTimer();
+
+  if (!modelViewerEnabled.value) {
+    setModelViewerCapabilityPhase("idle");
+    return;
+  }
+
+  if (!props.autoCheck && !force) {
+    setModelViewerCapabilityPhase("idle");
+    return;
+  }
+
+  setModelViewerCapabilityPhase("checking");
+  const element = modelViewerElement.value;
+
+  if (!modelViewerRegistered.value || !element) {
+    return;
+  }
+
+  void nextTick()
+    .then(() => element.updateComplete)
+    .then(() => pollModelViewerCapability(revision))
+    .catch((cause: unknown) => {
+      if (revision !== modelViewerCapabilityRevision) {
+        return;
+      }
+
+      const error = normalizeError(cause);
+      modelViewerError.value = error;
+      setModelViewerCapabilityPhase("unavailable");
+      emit("error", error);
+    });
 }
 
 /**
@@ -1213,7 +1403,7 @@ async function prepareModelViewer(
       }
     }
 
-    scheduleModelViewerCapabilityRefresh();
+    restartModelViewerCapabilityProbe();
   }
   catch (cause) {
     if (revision !== modelViewerPreparationRevision) {
@@ -1221,7 +1411,10 @@ async function prepareModelViewer(
     }
 
     const error = normalizeError(cause);
+    ++modelViewerCapabilityRevision;
+    clearModelViewerCapabilityTimer();
     modelViewerError.value = error;
+    setModelViewerCapabilityPhase("unavailable");
     emit("error", error);
   }
 }
@@ -1244,7 +1437,7 @@ async function handleModelViewerLoad(): Promise<void> {
     modelViewerProgress.value = 1;
   }
 
-  scheduleModelViewerCapabilityRefresh();
+  restartModelViewerCapabilityProbe();
 }
 
 /** Preserves model-viewer's upstream load/conversion progress without reshaping it. */
@@ -1265,10 +1458,12 @@ function handleModelViewerError(event: Event): void {
     cause: event,
   });
   modelViewerAssetReady.value = false;
+  ++modelViewerCapabilityRevision;
+  clearModelViewerCapabilityTimer();
   modelViewerError.value = error;
   modelViewerProgress.value = null;
   modelViewerProgressReason.value = null;
-  scheduleModelViewerCapabilityRefresh();
+  setModelViewerCapabilityPhase("unavailable");
   emit("error", error);
 }
 
@@ -1306,7 +1501,7 @@ function settleModelViewerSession(status: "failed" | "not-presenting"): void {
 
   if (!hasManagedLaunch) {
     if (status === "failed") {
-      scheduleModelViewerCapabilityRefresh();
+      restartModelViewerCapabilityProbe();
     }
 
     return;
@@ -1331,7 +1526,7 @@ function settleModelViewerSession(status: "failed" | "not-presenting"): void {
 
   if (status === "failed") {
     handleModelViewerLaunchFailure(error);
-    scheduleModelViewerCapabilityRefresh();
+    restartModelViewerCapabilityProbe();
     return;
   }
 
@@ -1361,6 +1556,15 @@ function handleModelViewerArStatus(event: ModelViewerArStatusEvent): void {
 
 /** Releases native-viewer ownership after returning to the document. */
 function handleDocumentVisibilityChange(): void {
+  if (
+    document.visibilityState === "visible" &&
+    props.autoCheck &&
+    modelViewerEnabled.value &&
+    !modelViewerLeaseHeld
+  ) {
+    restartModelViewerCapabilityProbe();
+  }
+
   if (!modelViewerLeaseHeld) {
     return;
   }
@@ -1384,6 +1588,14 @@ function handleDocumentVisibilityChange(): void {
 
 /** Covers browser back/forward restoration after native viewer handoff. */
 function handlePageShow(): void {
+  if (
+    props.autoCheck &&
+    modelViewerEnabled.value &&
+    !modelViewerLeaseHeld
+  ) {
+    restartModelViewerCapabilityProbe();
+  }
+
   if (!modelViewerLeaseHeld) {
     return;
   }
@@ -1479,7 +1691,14 @@ async function launchFallback(): Promise<void> {
 async function check(
   _options: NuxtArCapabilityCheckOptions = {},
 ): Promise<NuxtArCapabilitySnapshot> {
-  await checkSupportAgain();
+  if (modelViewerEnabled.value) {
+    restartModelViewerCapabilityProbe(true);
+  }
+
+  if (webXrEnabled.value) {
+    await checkSupportAgain();
+  }
+
   publishCapabilities(controller.state.value);
   return capabilities.value;
 }
@@ -1658,12 +1877,10 @@ onBeforeUnmount(() => {
   visibilityObserver?.disconnect();
   visibilityObserver = null;
 
-  if (modelViewerCapabilityTimer) {
-    clearTimeout(modelViewerCapabilityTimer);
-    modelViewerCapabilityTimer = null;
-  }
+  clearModelViewerCapabilityTimer();
 
   ++modelViewerPreparationRevision;
+  ++modelViewerCapabilityRevision;
   ++modelViewerLaunchRevision;
   // Route teardown cannot close an external viewer, but it must not deadlock
   // later managed experiences in this application process.
@@ -1903,7 +2120,7 @@ defineExpose({
           </button>
 
           <button
-            v-if="controller.canCheckAgain.value && webXrEnabled"
+            v-if="canRetryCapabilityCheck"
             :class="$style.button"
             :disabled="props.disabled"
             type="button"

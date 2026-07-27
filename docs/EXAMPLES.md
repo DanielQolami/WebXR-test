@@ -25,7 +25,7 @@ const model = {
 </template>
 ```
 
-The primary action reads “View in your space.” A known-unavailable WebXR result can launch the already-connected model-viewer fallback from that click. An asynchronous WebXR failure instead enters `fallback-ready`; the developer or user must call `launchFallback()` from a fresh click.
+The primary action reads “View in your space.” With automatic checks enabled, it appears only after WebXR or model-viewer is positively available and its required model asset is ready. A known-unavailable WebXR result can launch the already-connected model-viewer fallback from that click. An asynchronous WebXR failure instead enters `fallback-ready`; the developer or user must call `launchFallback()` from a fresh click. On a desktop or another device where all configured immersive engines are unavailable, Room keeps the inline preview interactive, shows mobile browser guidance, and exposes neither a false AR action nor a terminal “Check again” action.
 
 The explicit `iosSrc` supports Quick Look across model-viewer-supported iPhone browsers. Export it at the intended physical scale because Quick Look uses that asset as authored. Safari-only deployments may omit it and let model-viewer generate USDZ from the transformed inline GLB; do not treat that path as equivalent browser coverage. Room deliberately leaves native `ar-scale` at model-viewer's default unless the developer supplies it through `engineBindings`.
 

@@ -81,6 +81,11 @@ Do not add compatibility aliases for the removed `ArExperience` API.
   gesture; never silently open a second camera runtime or external viewer.
 - Keep the model-viewer fallback loaded, DOM-connected, and ready before its
   action becomes enabled.
+- Keep model-viewer platform capability probing separate from asset loading.
+  Capability checks must not set `aria-busy` or display a model loader. Enable
+  the automatic AR action only for a positively available immersive engine;
+  terminal unsupported states show device guidance without a launch or retry
+  action. Reserve “Check again” for transient probe failures.
 
 ## Respect lifecycle and object ownership
 
