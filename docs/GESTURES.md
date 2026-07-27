@@ -461,7 +461,7 @@ With `camera-controls`, `<model-viewer>` owns orbit, zoom, pan policy, interacti
 
 Do not overlay `NuxtArGestureSurface` on a model-viewer that still has native camera controls. If the application deliberately replaces native control, disable `camera-controls`, provide equivalent focus/keyboard/buttons, and test screen readers and touch scrolling. Once Scene Viewer or Quick Look opens, the native app owns placement and gestures.
 
-Room fixes model-viewer scaling when physical dimensions are declared, because an external native viewer cannot host the page's Reset size control. An explicit `iosSrc` still owns its authored dimensions. If native user scaling is required instead, integrate `NuxtArModelViewer` directly and accept the platform viewer's own reset/placement UX.
+Room normalizes model-viewer's inline GLB when physical dimensions are declared, but an external native viewer cannot host the page's Reset size control and an explicit `iosSrc` always owns its authored dimensions. Room does not force `ar-scale="fixed"`; set it explicitly through `engineBindings` only for a physically verified native asset. If native user scaling is required, keep model-viewer's default or integrate `NuxtArModelViewer` directly and accept the platform viewer's own reset/placement UX.
 
 ## Scroll, browser zoom, and pointer capture
 

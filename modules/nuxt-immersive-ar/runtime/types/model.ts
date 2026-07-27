@@ -15,8 +15,9 @@ interface NuxtArModel {
    * Optional author-scaled USDZ/Reality asset for Quick Look.
    *
    * Quick Look uses this file as authored and cannot apply the GLB dimension
-   * normalization below. Omit it to let model-viewer generate a transformed
-   * USDZ when runtime dimension normalization is required on iOS.
+   * normalization below. Supply it for Quick Look compatibility across iPhone
+   * browsers. Safari can let model-viewer generate a transformed USDZ when
+   * runtime dimension normalization is more important than broad iOS support.
    */
   iosSrc?: string;
   alt: string;
@@ -32,6 +33,17 @@ interface NuxtArModel {
 
 /** Compatibility name retained for existing module consumers. */
 type NuxtArModelDescriptor = NuxtArModel;
+
+/** Identifies which presentation boundary is waiting for model data. */
+type NuxtArModelLoadingPhase = "preview" | "immersive" | "model-viewer";
+
+/** Scoped values supplied when developers replace a feature's loading UI. */
+interface NuxtArModelLoadingSlotProps {
+  phase: NuxtArModelLoadingPhase;
+  label: string;
+  /** Upstream heuristic progress from zero to one, or null when indeterminate. */
+  progress: number | null;
+}
 
 /** Configures the preview camera controller without adding another dependency. */
 interface NuxtArOrbitControlsOptions {
@@ -112,6 +124,8 @@ export type {
   NuxtArGestureTranslationBounds,
   NuxtArModel,
   NuxtArModelDescriptor,
+  NuxtArModelLoadingPhase,
+  NuxtArModelLoadingSlotProps,
   NuxtArModelPlacementOffset,
   NuxtArOrbitControlsOptions,
   NuxtArTwoPointerPanAction,

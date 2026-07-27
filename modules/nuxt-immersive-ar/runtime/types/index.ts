@@ -40,6 +40,8 @@ export type {
   NuxtArGestureTransform,
   NuxtArModel,
   NuxtArModelDescriptor,
+  NuxtArModelLoadingPhase,
+  NuxtArModelLoadingSlotProps,
   NuxtArModelPlacementOffset,
   NuxtArOrbitControlsOptions,
   NuxtArTwoPointerPanAction,

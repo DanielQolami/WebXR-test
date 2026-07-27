@@ -14,6 +14,7 @@ import type { NuxtArModel } from "#nuxt-immersive-ar";
 
 const model = {
   src: "/models/chair.glb",
+  iosSrc: "/models/chair.usdz",
   alt: "A walnut dining chair",
   realWorldHeight: 0.9,
 } satisfies NuxtArModel;
@@ -26,7 +27,7 @@ const model = {
 
 The primary action reads “View in your space.” A known-unavailable WebXR result can launch the already-connected model-viewer fallback from that click. An asynchronous WebXR failure instead enters `fallback-ready`; the developer or user must call `launchFallback()` from a fresh click.
 
-On iOS this example omits `iosSrc`, so model-viewer generates a USDZ that includes the 0.9 m normalization. When supplying an explicit USDZ, export it at the intended physical scale because Quick Look uses that asset as authored.
+The explicit `iosSrc` supports Quick Look across model-viewer-supported iPhone browsers. Export it at the intended physical scale because Quick Look uses that asset as authored. Safari-only deployments may omit it and let model-viewer generate USDZ from the transformed inline GLB; do not treat that path as equivalent browser coverage. Room deliberately leaves native `ar-scale` at model-viewer's default unless the developer supplies it through `engineBindings`.
 
 ## 2. Configure or disable OrbitControls and gestures
 
@@ -86,6 +87,22 @@ const gestures = {
 ```
 
 `NuxtArPreview` exposes `recenter()` and `recomputeBounds()` for animated or programmatically changed models. `NuxtArRoom` exposes the same two methods.
+
+Both components display a loading spinner for descriptor GLBs. Replace it without losing state or accessibility metadata:
+
+```vue
+<NuxtArRoom :model="model">
+  <template v-slot:loading="{ label, phase, progress }">
+    <AppModelLoader
+      :label="label"
+      :phase="phase"
+      :progress="progress"
+    />
+  </template>
+</NuxtArRoom>
+```
+
+For an asynchronous custom `model` slot, bind `:model-loading="isCustomModelLoading"`. `NuxtArPreview` also accepts `:loading-ui="false"` when an application wants the reactive/exposed state without built-in presentation.
 
 With `twoPointerPan: "rotate"`, a two-finger horizontal slide produces yaw while pinch still changes scale. Setting `allowRotationAfterPlacement` to false accepts rotation while scanning/previewing and locks it after the first tap. Reposition clears the lock state for the next placement. The built-in Reset size action appears when WebXR scale differs from the descriptor-authored size.
 

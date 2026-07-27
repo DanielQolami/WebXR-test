@@ -192,6 +192,8 @@ Each optional engine loader uses a separate dynamic client import. Feature faça
 
 Feature status belongs to the selected engine, not to the first capability probe. For example, iOS may correctly report native WebXR unavailable while the connected model-viewer fallback is ready or presenting Quick Look; Room reports the fallback as available/active instead of leaving a WebXR error in its live status region. Development-only engine badges make this ownership visible and are absent from production output.
 
+Room and the standalone Preview publish loading independently of capability state. Descriptor GLBs are tracked automatically, custom slots may provide a `modelLoading` override, and a scoped loading slot can replace the default spinner. Room includes model-viewer registration/asset preparation in that state before enabling its action. Quick Look or Scene Viewer is an external presentation boundary, so page DOM cannot remain visible after the native viewer takes over.
+
 ## Security, privacy, assets, and deployment
 
 ### Secure transport and embedding
@@ -208,6 +210,7 @@ Feature status belongs to the selected engine, not to the first capability probe
 - Serve accurate MIME types. Keep glTF-relative buffers/textures together and keep all three NFT descriptor files beside the same public base path.
 - Do not compile targets at runtime. Deploy generated outputs and their provenance manifest together.
 - Use content hashes/versioned URLs or deliberate cache invalidation when a model or target changes.
+- Author explicit USDZ/Reality assets in metres and validate them in Quick Look. See [USDZ_GENERATION.md](./USDZ_GENERATION.md) for the current manual workflow and the proposed reproducible build/check pipeline.
 
 ### Ownership and privacy
 

@@ -28,6 +28,8 @@ import type {
 } from "../../types/controller";
 import type {
   NuxtArModel,
+  NuxtArModelLoadingPhase,
+  NuxtArModelLoadingSlotProps,
   NuxtArOrbitControlsOptions,
 } from "../../types/model";
 import type {
@@ -44,6 +46,7 @@ import {
   normalizeModelHeight,
 } from "../../webxr/placementMath";
 import NuxtArGestureSurface from "../NuxtArGestureSurface.vue";
+import NuxtArLoadingIndicator from "../internal/NuxtArLoadingIndicator.vue";
 import NuxtArRoomScene from "../room/internal/NuxtArRoomScene.vue";
 import NuxtArDevelopmentEngineBadge from "./internal/NuxtArDevelopmentEngineBadge.vue";
 
@@ -59,6 +62,9 @@ interface NuxtArRoomLabels {
   zoomOut: string;
   recenter: string;
   resetScale: string;
+  loadingPreview: string;
+  loadingImmersive: string;
+  preparingArModel: string;
 }
 
 interface NuxtArRoomProps {
@@ -73,6 +79,8 @@ interface NuxtArRoomProps {
   selectionMode?: "fallback" | "manual";
   disabled?: boolean;
   ui?: boolean;
+  /** Overrides descriptor loading when the model slot owns async loading. */
+  modelLoading?: boolean;
   labels?: Partial<NuxtArRoomLabels>;
 }
 
@@ -102,6 +110,11 @@ type ModelViewerArStatus = "failed" |
 
 type ModelViewerArStatusEvent = CustomEvent<{
   readonly status: ModelViewerArStatus;
+}>;
+
+type ModelViewerProgressEvent = CustomEvent<{
+  readonly totalProgress?: number;
+  readonly reason?: string;
 }>;
 
 interface NuxtArModelViewerPublicInstance {
@@ -143,6 +156,7 @@ const props = withDefaults(defineProps<NuxtArRoomProps>(), {
   selectionMode: "fallback",
   disabled: false,
   ui: true,
+  modelLoading: undefined,
   labels: () => ({}),
 });
 const emit = defineEmits<NuxtArRoomEmits>();
@@ -172,6 +186,9 @@ const slots = defineSlots<{
     launchFallback: () => Promise<void>;
     stop: () => Promise<void>;
   }) => unknown;
+  loading?: (props: NuxtArModelLoadingSlotProps & {
+    activeEngine: NuxtArEngineId | null;
+  }) => unknown;
 }>();
 
 const context = createArContext();
@@ -192,7 +209,12 @@ const modelViewerAssetReady = shallowRef(false);
 const modelViewerActivationInFlight = shallowRef(false);
 const modelViewerMayBePresenting = shallowRef(false);
 const modelViewerError = shallowRef<Error | null>(null);
+const modelViewerProgress = shallowRef<number | null>(null);
+const modelViewerProgressReason = shallowRef<string | null>(null);
 const modelViewerResolvedScale = shallowRef("1 1 1");
+const automaticTresModelLoading = shallowRef(
+  !slots.model && Boolean(props.model.src),
+);
 const failedLaunchEngine = shallowRef<NuxtArEngineId | null>(null);
 const failedLaunchError = shallowRef<Error | null>(null);
 const activeEngine = shallowRef<NuxtArEngineId | null>("inline");
@@ -232,40 +254,11 @@ const labels = computed<NuxtArRoomLabels>(() => ({
   zoomOut: props.labels.zoomOut ?? "Zoom preview out",
   recenter: props.labels.recenter ?? "Recenter preview",
   resetScale: props.labels.resetScale ?? "Reset size",
+  loadingPreview: props.labels.loadingPreview ?? "Loading 3D preview…",
+  loadingImmersive: props.labels.loadingImmersive ?? "Loading model in AR…",
+  preparingArModel: props.labels.preparingArModel ?? "Preparing AR model…",
 }));
 const hasCustomModel = computed(() => Boolean(slots.model));
-const statusContent = computed<StatusContent>(() => {
-  if (failedLaunchEngine.value && failedLaunchError.value) {
-    return {
-      title: "AR could not start",
-      body: `${failedLaunchError.value.message} Choose the fallback action to continue.`,
-    };
-  }
-
-  if (activeEngine.value === "model-viewer") {
-    return modelViewerActivationInFlight.value ?
-        {
-          title: "Opening your AR viewer",
-          body: "The device is handing the model to its native room-placement experience.",
-        } :
-        {
-          title: "AR viewer active",
-          body: "Placement and gestures are controlled by the device's native AR viewer.",
-        };
-  }
-
-  if (
-    controller.state.value.phase === "unsupported" &&
-    isRoomEngineReady("model-viewer")
-  ) {
-    return {
-      title: "AR is available on this device",
-      body: "View in your space will use the device's model-viewer AR mode because native WebXR is unavailable.",
-    };
-  }
-
-  return getStatusContent(controller.state.value, controller.modelState.value);
-});
 const webXrEnabled = computed(() =>
   webXrModuleEnabled && props.engineOrder.includes("webxr"),
 );
@@ -306,13 +299,11 @@ const modelViewerBaseScale = computed(() =>
   normalizeModelViewerScale(modelViewerBindings.value.scale),
 );
 const modelViewerArScale = computed(() => {
-  if (hasNuxtArModelDimensions(props.model)) {
-    return "fixed";
-  }
-
   const binding = modelViewerBindings.value.arScale ??
     modelViewerBindings.value["ar-scale"];
-  return typeof binding === "string" ? binding : undefined;
+  return typeof binding === "string" && binding.length > 0 ?
+    binding :
+    undefined;
 });
 const webXrBindings = computed(() =>
   props.engineBindings.webxr ?? {},
@@ -320,9 +311,103 @@ const webXrBindings = computed(() =>
 const previewRenderMode = computed(() =>
   previewVisible.value || controller.isSessionActive.value ? "always" : "manual",
 );
-const previewOrbitEnabled = computed(() =>
-  props.orbitControls !== false && !controller.isSessionActive.value,
+const tresModelLoading = computed(() =>
+  props.modelLoading ??
+  (!hasCustomModel.value && automaticTresModelLoading.value),
 );
+const modelViewerNeeded = computed(() =>
+  modelViewerEnabled.value &&
+  (
+    activeEngine.value === "model-viewer" ||
+    !webXrEnabled.value ||
+    controller.state.value.phase === "unsupported" ||
+    failedLaunchEngine.value === "webxr"
+  ),
+);
+const modelViewerLoading = computed(() =>
+  modelViewerNeeded.value &&
+  !modelViewerError.value &&
+  (!modelViewerRegistered.value || !modelViewerAssetReady.value),
+);
+const isModelLoading = computed(() =>
+  tresModelLoading.value ||
+  modelViewerLoading.value ||
+  modelViewerActivationInFlight.value,
+);
+const modelLoadingPhase = computed<NuxtArModelLoadingPhase>(() => {
+  if (modelViewerActivationInFlight.value || modelViewerLoading.value) {
+    return "model-viewer";
+  }
+
+  return controller.isSessionActive.value ? "immersive" : "preview";
+});
+const modelLoadingLabel = computed(() => {
+  switch (modelLoadingPhase.value) {
+    case "model-viewer": {
+      return labels.value.preparingArModel;
+    }
+    case "immersive": {
+      return labels.value.loadingImmersive;
+    }
+    case "preview": {
+      return labels.value.loadingPreview;
+    }
+  }
+
+  return labels.value.loadingPreview;
+});
+const loadingSlotProps = computed<NuxtArModelLoadingSlotProps>(() => ({
+  phase: modelLoadingPhase.value,
+  label: modelLoadingLabel.value,
+  progress: modelLoadingPhase.value === "model-viewer" ?
+    modelViewerProgress.value :
+    null,
+}));
+const previewOrbitEnabled = computed(() =>
+  props.orbitControls !== false &&
+  !controller.isSessionActive.value &&
+  !isModelLoading.value,
+);
+const statusContent = computed<StatusContent>(() => {
+  if (failedLaunchEngine.value && failedLaunchError.value) {
+    return {
+      title: "AR could not start",
+      body: `${failedLaunchError.value.message} Choose the fallback action to continue.`,
+    };
+  }
+
+  if (controller.modelState.value.status === "error") {
+    return getStatusContent(controller.state.value, controller.modelState.value);
+  }
+
+  if (isModelLoading.value) {
+    return {
+      title: modelLoadingLabel.value.replace(/…$/u, ""),
+      body: modelLoadingPhase.value === "model-viewer" ?
+        "The iPhone-compatible AR asset is being prepared before View in your space is enabled." :
+        "The model is downloading and its real-world dimensions are being normalized.",
+    };
+  }
+
+  if (activeEngine.value === "model-viewer") {
+    return {
+      title: "AR viewer active",
+      body: "Placement and gestures are controlled by the device's native AR viewer.",
+    };
+  }
+
+  if (
+    controller.state.value.phase === "unsupported" &&
+    isRoomEngineReady("model-viewer")
+  ) {
+    return {
+      title: "AR is available on this device",
+      body: "View in your space will use the device's model-viewer AR mode because native WebXR is unavailable.",
+    };
+  }
+
+  return getStatusContent(controller.state.value, controller.modelState.value);
+});
 const statusIsError = computed(() =>
   failedLaunchEngine.value !== null ||
   (
@@ -418,12 +503,28 @@ watch(
     modelViewerResolvedScale.value = modelViewerBaseScale.value;
     modelViewerAssetReady.value = false;
     modelViewerError.value = null;
+    modelViewerProgress.value = null;
+    modelViewerProgressReason.value = null;
+    automaticTresModelLoading.value = !hasCustomModel.value && Boolean(props.model.src);
 
     if (failedLaunchEngine.value === "model-viewer") {
       clearLaunchFailure();
     }
 
     scheduleModelViewerCapabilityRefresh();
+  },
+);
+
+watch(
+  () => [
+    props.model.realWorldWidth,
+    props.model.realWorldHeight,
+    props.model.realWorldDepth,
+  ] as const,
+  () => {
+    if (!hasCustomModel.value && props.model.src) {
+      automaticTresModelLoading.value = true;
+    }
   },
 );
 
@@ -806,17 +907,6 @@ function getStatusContent(
     };
   }
 
-  if (
-    modelState.status === "loading" &&
-    controller.isSessionActive.value
-  ) {
-    return {
-      title: "Loading the 3D model",
-      body:
-        "Surface detection can continue while the GLB downloads and is normalized.",
-    };
-  }
-
   switch (state.phase) {
     case "checking": {
       return {
@@ -1151,9 +1241,22 @@ async function handleModelViewerLoad(): Promise<void> {
     loadedElement.loaded === true
   ) {
     modelViewerAssetReady.value = true;
+    modelViewerProgress.value = 1;
   }
 
   scheduleModelViewerCapabilityRefresh();
+}
+
+/** Preserves model-viewer's upstream load/conversion progress without reshaping it. */
+function handleModelViewerProgress(event: ModelViewerProgressEvent): void {
+  const totalProgress = event.detail?.totalProgress;
+  const reason = event.detail?.reason;
+
+  modelViewerProgress.value =
+    typeof totalProgress === "number" && Number.isFinite(totalProgress) ?
+        Math.min(1, Math.max(0, totalProgress)) :
+      null;
+  modelViewerProgressReason.value = typeof reason === "string" ? reason : null;
 }
 
 /** Invalidates readiness when the connected element reports a source failure. */
@@ -1163,6 +1266,8 @@ function handleModelViewerError(event: Event): void {
   });
   modelViewerAssetReady.value = false;
   modelViewerError.value = error;
+  modelViewerProgress.value = null;
+  modelViewerProgressReason.value = null;
   scheduleModelViewerCapabilityRefresh();
   emit("error", error);
 }
@@ -1483,6 +1588,21 @@ function handleScale(factor: number): void {
   controller.scaleBy(factor);
 }
 
+/** Mirrors only the descriptor loader's real lifecycle across the Tres boundary. */
+function handleTresModelLoading(): void {
+  automaticTresModelLoading.value = true;
+}
+
+/** Releases pending UI only after the GLB loader reports a usable scene. */
+function handleTresModelLoaded(): void {
+  automaticTresModelLoading.value = false;
+}
+
+/** Releases pending UI so the existing model-error status remains visible. */
+function handleTresModelError(): void {
+  automaticTresModelLoading.value = false;
+}
+
 function handleTranslate(deltaX: number, deltaY: number): void {
   controller.translateByPixels(deltaX, deltaY);
 }
@@ -1577,7 +1697,10 @@ defineExpose({
   capabilities,
   activeEngine,
   activeAdapter,
+  isModelLoading,
   modelViewerError,
+  modelViewerProgress,
+  modelViewerProgressReason,
   launch,
   launchFallback,
   stop: endAr,
@@ -1599,6 +1722,7 @@ defineExpose({
     ref="experienceRoot"
     :class="$style.experience"
     :aria-label="props.model.alt"
+    :aria-busy="isModelLoading"
   >
     <div :class="$style.canvas">
       <TresCanvas
@@ -1618,6 +1742,9 @@ defineExpose({
           :auto-check="props.autoCheck && webXrEnabled"
           :allow-rotation-after-placement="props.allowRotationAfterPlacement"
           :web-xr-bindings="webXrBindings"
+          @loading="handleTresModelLoading"
+          @loaded="handleTresModelLoaded"
+          @error="handleTresModelError"
         >
           <template v-slot:model="modelSlotProps">
             <slot
@@ -1650,6 +1777,7 @@ defineExpose({
         :ar-scale="modelViewerArScale"
         ar-modes="webxr scene-viewer quick-look"
         @ar-status="handleModelViewerArStatus"
+        @progress="handleModelViewerProgress"
         @load="handleModelViewerLoad"
         @error="handleModelViewerError"
       />
@@ -1670,11 +1798,24 @@ defineExpose({
         contained
       />
 
+      <slot
+        v-if="isModelLoading"
+        name="loading"
+        v-bind="loadingSlotProps"
+        :active-engine="activeEngine"
+      >
+        <NuxtArLoadingIndicator
+          v-if="props.ui"
+          :label="loadingSlotProps.label"
+          :announce="false"
+        />
+      </slot>
+
       <NuxtArGestureSurface
         v-if="controller.gestureEnabled.value"
         ref="gestureSurfaceRef"
         :class="$style.gestureSurface"
-        :disabled="props.disabled"
+        :disabled="props.disabled || isModelLoading"
         :options="props.gestures"
         :aria-label="gestureAriaLabel"
         @tap="handleTap"

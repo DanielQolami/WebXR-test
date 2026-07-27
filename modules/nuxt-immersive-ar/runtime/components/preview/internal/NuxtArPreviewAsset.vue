@@ -12,6 +12,7 @@ interface Props {
 
 const props = defineProps<Props>();
 const emit = defineEmits<{
+  loading: [];
   loaded: [object: Object3D];
   error: [error: unknown];
 }>();
@@ -66,6 +67,7 @@ function applyRealWorldDimensions(target: Object3D): void {
 /** Loads one revision and disposes stale results from rapid source changes. */
 async function loadModel(): Promise<void> {
   const revision = ++loadRevision;
+  emit("loading");
 
   try {
     const gltf = await loader.loadAsync(props.model.src);

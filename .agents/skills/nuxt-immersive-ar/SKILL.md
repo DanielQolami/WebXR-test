@@ -110,10 +110,14 @@ Do not add compatibility aliases for the removed `ArExperience` API.
 - Recompute model bounds only when the asset or developer request changes.
   Keep bounds-centering distinct from bottom-center room placement, cap DPR,
   pause offscreen previews, and dispose OrbitControls when disabled.
-- Preserve `NuxtArModel`'s uniform physical-size contract across TresJS,
-  WebXR, and generated model-viewer USDZ. Treat an explicit `iosSrc` and Scene
-  Viewer source as author-scaled assets; never claim a web transform changes
-  those external files.
+- Preserve `NuxtArModel`'s uniform physical-size contract across TresJS and
+  WebXR. Treat an explicit `iosSrc` and Scene Viewer source as author-scaled
+  assets; never claim a web transform changes those external files. Preserve
+  explicit `iosSrc` when broad supported-iPhone-browser Quick Look coverage is
+  required, and never infer `ar-scale="fixed"` from dimension metadata.
+- Keep descriptor loading state, `aria-busy`, polite status, reduced-motion-safe
+  presentation, scoped loading slots, and custom-loader overrides aligned.
+  Native-viewer handoff cannot keep page DOM visible after presentation starts.
 - Keep Room's user scale and gesture classifier reset together. Respect
   `twoPointerPan`, placement offsets, and rotation-after-placement policy in
   pointer, keyboard, status, and documentation paths.

@@ -1,11 +1,20 @@
 <script setup lang="ts">
 import { TresCanvas } from "@tresjs/core";
 import type { Box3, Object3D, Sphere } from "three";
-import { computed, onBeforeUnmount, onMounted, shallowRef, useSlots } from "vue";
+import {
+  computed,
+  onBeforeUnmount,
+  onMounted,
+  shallowRef,
+  useSlots,
+  watch,
+} from "vue";
 import type {
   NuxtArModel,
+  NuxtArModelLoadingSlotProps,
   NuxtArOrbitControlsOptions,
 } from "../types";
+import NuxtArLoadingIndicator from "./internal/NuxtArLoadingIndicator.vue";
 import NuxtArPreviewScene from "./preview/internal/NuxtArPreviewScene.vue";
 
 interface Props {
@@ -14,6 +23,9 @@ interface Props {
   maxDpr?: number;
   paused?: boolean;
   controlsUi?: boolean;
+  /** Overrides automatic descriptor loading for application-owned model slots. */
+  modelLoading?: boolean;
+  loadingUi?: boolean;
 }
 
 interface PreviewSceneExpose {
@@ -34,6 +46,8 @@ const props = withDefaults(defineProps<Props>(), {
   maxDpr: 2,
   paused: false,
   controlsUi: true,
+  modelLoading: undefined,
+  loadingUi: true,
 });
 const emit = defineEmits<{
   loaded: [object: Object3D];
@@ -46,7 +60,7 @@ defineSlots<{
     descriptor: NuxtArModel;
     recomputeBounds: () => void;
   }) => unknown;
-  loading?: () => unknown;
+  loading?: (props: NuxtArModelLoadingSlotProps) => unknown;
 }>();
 
 const slots = useSlots();
@@ -54,15 +68,27 @@ const container = shallowRef<HTMLElement | null>(null);
 const scene = shallowRef<PreviewSceneExpose | null>(null);
 const aspect = shallowRef(1);
 const isVisible = shallowRef(true);
+const automaticModelLoading = shallowRef(true);
 
 let intersectionObserver: IntersectionObserver | null = null;
 let resizeObserver: ResizeObserver | null = null;
 
 const hasCustomModel = computed(() => Boolean(slots.model));
+const isModelLoading = computed(() =>
+  props.modelLoading ?? (!hasCustomModel.value && automaticModelLoading.value),
+);
 const renderMode = computed(() =>
   props.paused || !isVisible.value ? "on-demand" : "always",
 );
 const previewActive = computed(() => !props.paused && isVisible.value);
+const previewControlsActive = computed(() =>
+  previewActive.value && !isModelLoading.value,
+);
+const loadingSlotProps = computed<NuxtArModelLoadingSlotProps>(() => ({
+  phase: "preview",
+  label: "Loading 3D preview…",
+  progress: null,
+}));
 const dpr = computed(() => {
   const browserDpr = typeof window === "undefined" ? 1 : window.devicePixelRatio;
   return Math.max(0.5, Math.min(browserDpr, props.maxDpr));
@@ -76,6 +102,23 @@ function recenter(): void {
 /** Re-traverses model geometry after animation or a custom graph change. */
 function recomputeBounds(): void {
   scene.value?.recomputeBounds();
+}
+
+/** Starts the visible pending state for the current descriptor generation. */
+function handleModelLoading(): void {
+  automaticModelLoading.value = true;
+}
+
+/** Publishes only a current successful load and releases its pending UI. */
+function handleModelLoaded(object: Object3D): void {
+  automaticModelLoading.value = false;
+  emit("loaded", object);
+}
+
+/** Replaces the spinner with the existing application-owned error handling. */
+function handleModelError(error: unknown): void {
+  automaticModelLoading.value = false;
+  emit("error", error);
 }
 
 /** Keeps camera framing current without observing the entire page layout. */
@@ -146,8 +189,23 @@ onBeforeUnmount(() => {
   intersectionObserver = null;
 });
 
+watch(
+  () => [
+    props.model.src,
+    props.model.realWorldWidth,
+    props.model.realWorldHeight,
+    props.model.realWorldDepth,
+  ] as const,
+  () => {
+    if (!hasCustomModel.value) {
+      automaticModelLoading.value = true;
+    }
+  },
+);
+
 defineExpose({
   isVisible,
+  isModelLoading,
   recenter,
   recomputeBounds,
   rotateLeft: () => scene.value?.rotateBy(-Math.PI / 18),
@@ -162,11 +220,12 @@ defineExpose({
     ref="container"
     :class="[
       $style.preview,
-      props.orbitControls !== false && previewActive ? $style.interactive : undefined,
+      props.orbitControls !== false && previewControlsActive ? $style.interactive : undefined,
     ]"
     role="group"
-    :aria-label="`${props.orbitControls === false || !previewActive ? '3D preview' : 'Interactive 3D preview'}: ${props.model.alt}`"
-    :tabindex="props.orbitControls === false || !previewActive ? undefined : 0"
+    :aria-busy="isModelLoading"
+    :aria-label="`${props.orbitControls === false || !previewControlsActive ? '3D preview' : 'Interactive 3D preview'}: ${props.model.alt}`"
+    :tabindex="props.orbitControls === false || !previewControlsActive ? undefined : 0"
     @keydown="handleKeydown"
   >
     <ClientOnly>
@@ -181,11 +240,12 @@ defineExpose({
           :model="props.model"
           :orbit-controls="props.orbitControls"
           :aspect="aspect"
-          :active="previewActive"
+          :active="previewControlsActive"
           :has-custom-model="hasCustomModel"
-          @loaded="emit('loaded', $event)"
+          @loading="handleModelLoading"
+          @loaded="handleModelLoaded"
           @bounds="emit('bounds', $event)"
-          @error="emit('error', $event)"
+          @error="handleModelError"
         >
           <template
             v-if="$slots.model"
@@ -198,21 +258,21 @@ defineExpose({
           </template>
         </NuxtArPreviewScene>
       </TresCanvas>
-
-      <template v-slot:fallback>
-        <div
-          :class="$style.loading"
-          role="status"
-        >
-          <slot name="loading">
-            Loading 3D preview…
-          </slot>
-        </div>
-      </template>
     </ClientOnly>
 
+    <slot
+      v-if="isModelLoading"
+      name="loading"
+      v-bind="loadingSlotProps"
+    >
+      <NuxtArLoadingIndicator
+        v-if="props.loadingUi"
+        :label="loadingSlotProps.label"
+      />
+    </slot>
+
     <div
-      v-if="props.controlsUi && props.orbitControls !== false && previewActive"
+      v-if="props.controlsUi && props.orbitControls !== false && previewControlsActive"
       :class="$style.controls"
       aria-label="3D preview controls"
     >
@@ -274,13 +334,6 @@ defineExpose({
 
 .preview canvas {
   display: block;
-}
-
-.loading {
-  display: grid;
-  min-block-size: 18rem;
-  place-items: center;
-  color: #dbe7f5;
 }
 
 .controls {

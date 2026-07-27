@@ -31,6 +31,11 @@ interface Props {
 }
 
 const props = defineProps<Props>();
+const emit = defineEmits<{
+  loading: [];
+  loaded: [];
+  error: [error: unknown];
+}>();
 
 defineSlots<{
   model?: (props: ArModelSlotProps) => unknown;
@@ -116,6 +121,7 @@ function describeModelError(error: unknown): string {
 function handleModelLoaded(): void {
   modelLoadFailed.value = false;
   runtime.setModelState({ status: "ready" });
+  emit("loaded");
 }
 
 function handleModelError(error: unknown): void {
@@ -124,6 +130,7 @@ function handleModelError(error: unknown): void {
     status: "error",
     message: `The GLB model could not be loaded: ${describeModelError(error)}`,
   });
+  emit("error", error);
 }
 
 /** Reframes the preview from the loaded model's actual bounding sphere. */
@@ -212,7 +219,13 @@ function recomputeCustomBounds(): void {
 }
 
 watch(
-  () => [props.model.src, props.hasCustomModel] as const,
+  () => [
+    props.model.src,
+    props.hasCustomModel,
+    props.model.realWorldWidth,
+    props.model.realWorldHeight,
+    props.model.realWorldDepth,
+  ] as const,
   ([modelSrc, hasCustomModel]) => {
     modelLoadFailed.value = false;
 
@@ -222,6 +235,7 @@ watch(
     }
 
     runtime.setModelState({ status: "loading" });
+    emit("loading");
   },
   { immediate: true },
 );

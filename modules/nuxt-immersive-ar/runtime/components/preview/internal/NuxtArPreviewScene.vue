@@ -31,6 +31,7 @@ interface OrbitControlsExpose {
 
 const props = defineProps<Props>();
 const emit = defineEmits<{
+  loading: [];
   loaded: [object: Object3D];
   bounds: [payload: BoundsPayload];
   error: [error: unknown];
@@ -193,6 +194,7 @@ defineExpose({
       <NuxtArPreviewAsset
         v-else
         :model="props.model"
+        @loading="emit('loading')"
         @loaded="handleLoaded"
         @error="emit('error', $event)"
       />

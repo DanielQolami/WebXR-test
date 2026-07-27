@@ -109,6 +109,12 @@ function recomputeBounds(): void {
 }
 
 async function loadModel(src: string): Promise<void> {
+  // Relative public-asset URLs belong to the browser origin. Deferring the
+  // fetch also keeps SSR loading state deterministic for hydration.
+  if (!import.meta.client) {
+    return;
+  }
+
   const generation = ++loadGeneration;
 
   try {

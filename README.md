@@ -101,6 +101,7 @@ are not evaluated during SSR.
 - [Examples from one component through raw engine access](docs/EXAMPLES.md)
 - [Pointer, gesture, XR input, and accessibility guide](docs/GESTURES.md)
 - [Image-target generation](docs/TARGETS.md)
+- [Real-scale USDZ authoring and future generation workflow](docs/USDZ_GENERATION.md)
 - [Compatibility, tested versions, and device matrix](docs/COMPATIBILITY.md)
 - [Migration from the removed `ArExperience` API](docs/EXAMPLES.md#12-migrate-from-the-removed-arexperience-api)
 

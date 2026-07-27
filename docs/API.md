@@ -102,8 +102,9 @@ Additional props:
 | `orbitControls` | `boolean \| NuxtArOrbitControlsOptions`, default `true` |
 | `gestures` | `NuxtArPointerGestureOptions`, default `{}` |
 | `allowRotationAfterPlacement` | `boolean`, default `true`; false locks WebXR user yaw after the first placement until Reposition is used. External viewers retain platform-owned gestures. |
+| `modelLoading` | Optional Boolean override for application-owned/custom model loading. Descriptor GLBs are tracked automatically. |
 
-Room labels are `launch`, `fallback`, `retry`, `reposition`, `exit`, `rotateLeft`, `rotateRight`, `zoomIn`, `zoomOut`, `recenter`, and `resetScale`. Its lifecycle events follow the common contract, including `fallback-ready(failedEngine, fallbackEngine, error)`. Its slots are:
+Room labels are `launch`, `fallback`, `retry`, `reposition`, `exit`, `rotateLeft`, `rotateRight`, `zoomIn`, `zoomOut`, `recenter`, `resetScale`, `loadingPreview`, `loadingImmersive`, and `preparingArModel`. Its lifecycle events follow the common contract, including `fallback-ready(failedEngine, fallbackEngine, error)`. Its slots are:
 
 | Slot | Props |
 | --- | --- |
@@ -111,8 +112,11 @@ Room labels are `launch`, `fallback`, `retry`, `reposition`, `exit`, `rotateLeft
 | `model` | `{ preview, descriptor, targetHeight, targetWidth, targetDepth }` for a custom Tres model |
 | `status` | `{ content, activeEngine }` |
 | `actions` | `{ launch, launchFallback, stop }` |
+| `loading` | `{ phase, label, progress, activeEngine }`; `phase` is `preview`, `immersive`, or `model-viewer`, and progress is nullable. |
 
-Room exposes `controller`, `webXrController`, `state`, `capabilities`, `activeEngine`, `activeAdapter`, `modelViewerError`, all common action methods, `invalidateCapabilities()`, `recenter()`, `recomputeBounds()`, `rotatePreviewBy(radians)`, `zoomPreviewBy(factor)`, `resetScale()`, and `reposition()`. The Room-level reset methods synchronize the WebXR transform and gesture classifier. `webXrController` is the specialized placement controller with readonly `scale`/`scaleModified`, surface and placement state, rotation, scale, translation, raw transform resets, and model state. The built-in Reset size action appears only while native WebXR is active and scale differs from `1`.
+Room exposes `controller`, `webXrController`, `state`, `capabilities`, `activeEngine`, `activeAdapter`, readonly `isModelLoading`, `modelViewerError`, `modelViewerProgress`, `modelViewerProgressReason`, all common action methods, `invalidateCapabilities()`, `recenter()`, `recomputeBounds()`, `rotatePreviewBy(radians)`, `zoomPreviewBy(factor)`, `resetScale()`, and `reposition()`. The Room-level reset methods synchronize the WebXR transform and gesture classifier. `webXrController` is the specialized placement controller with readonly `scale`/`scaleModified`, surface and placement state, rotation, scale, translation, raw transform resets, and model state. The built-in Reset size action appears only while native WebXR is active and scale differs from `1`.
+
+Descriptor loading displays an accessible, reduced-motion-safe spinner in both the TresJS preview and an active WebXR overlay. When model-viewer is the usable fallback, Room also waits for the connected element and its asset before enabling launch, and forwards the upstream heuristic progress to the loading slot. The `aria-busy` state and polite status region remain available when the visual UI is replaced. A custom `model` slot must drive `modelLoading`; the component cannot infer an application-owned loader's lifecycle.
 
 The descriptor-driven GLB is centered from its bounds for inline preview and shifted to a bottom-center floor transform for placement. Custom/animated slot content owns its graph and should call `recomputeBounds()`/`recenter()` after meaningful changes.
 
@@ -134,7 +138,9 @@ interface NuxtArModel {
 
 Use `satisfies NuxtArModel` to validate a reusable descriptor without widening its literal fields. One real-world dimension produces an exact aspect-ratio-preserving size. When two or three are supplied, they describe a maximum bounding box and the smallest axis ratio wins. This prevents distortion; non-limiting axes can be smaller than their maximum.
 
-TresJS preview and WebXR normalize the loaded GLB directly. Room applies the same uniform `scale` to model-viewer and uses `ar-scale="fixed"` when dimensions are present. Auto-generated Quick Look USDZ includes that transformed scale. An explicit `iosSrc` is a separate, author-scaled asset, so it must already have the intended physical dimensions. Scene Viewer likewise downloads the original GLB and cannot apply a web scene-graph transformation; author the source GLB in metres when that fallback must be exact.
+TresJS preview and WebXR normalize the loaded GLB directly. Room applies the same uniform inline `scale` to model-viewer, but it does not infer `ar-scale="fixed"` from dimensions. That model-viewer option is a native-viewer interaction policy, not proof that an external asset has correct units, and forcing it can break an iOS Quick Look handoff. Set `engineBindings["model-viewer"].arScale` (or `"ar-scale"`) explicitly only after testing the authored native asset.
+
+An explicit `iosSrc` is a separate, author-scaled asset and is required for Quick Look support in some iPhone browsers outside Safari. It must already have the intended physical dimensions; this repository's current Matilda USDZ is retained for compatibility but its authored scale is not claimed to be 1.68 m. Safari can omit `iosSrc` and let model-viewer generate a transformed USDZ from the inline GLB, but that generated path is not a broad-iOS-browser replacement. Scene Viewer likewise downloads the original GLB and cannot be assumed to apply the page's scene-graph normalization. See [USDZ_GENERATION.md](./USDZ_GENERATION.md).
 
 The floor-placement pivot is bottom-centre by default. `placementOffset` moves the visible model from the detected hit pose in surface-local metres. For example, `{ y: -0.02 }` lowers it by two centimetres to compensate for geometry around the feet; excessive negative Y sinks geometry below the detected floor. This offset does not move the hit-test reticle or change native Scene Viewer/Quick Look placement.
 
@@ -251,10 +257,12 @@ Returns readonly `capabilities`, `check()`, `invalidate()`, and `dispose()`. Res
 | `maxDpr` | `2` |
 | `paused` | `false` |
 | `controlsUi` | `true` |
+| `modelLoading` | Automatic for descriptor GLBs; optional Boolean override for a custom model slot |
+| `loadingUi` | `true`; false keeps loading state/slot available without the default spinner |
 
-Events are `loaded(object)`, `bounds({ box, sphere })`, and `error(error)`. Slots are `model({ descriptor, recomputeBounds })` and `loading`. Exposes are `isVisible`, `recenter()`, `recomputeBounds()`, `rotateLeft()`, `rotateRight()`, `zoomIn()`, and `zoomOut()`.
+Events are `loaded(object)`, `bounds({ box, sphere })`, and `error(error)`. Slots are `model({ descriptor, recomputeBounds })` and `loading({ phase, label, progress })`. Exposes are readonly `isVisible`, readonly `isModelLoading`, `recenter()`, `recomputeBounds()`, `rotateLeft()`, `rotateRight()`, `zoomIn()`, and `zoomOut()`.
 
-The component uses `<ClientOnly>`, switches TresJS from continuous rendering to on-demand rendering when offscreen or explicitly paused, clamps DPR, derives bounds once per asset/request, frames the bounding sphere, and disposes OrbitControls when disabled.
+The component uses `<ClientOnly>`, switches TresJS from continuous rendering to on-demand rendering when offscreen or explicitly paused, clamps DPR, derives bounds once per asset/request, frames the bounding sphere, and disposes OrbitControls when disabled. Its default spinner is rendered outside the client-only canvas so server/client boundaries remain explicit; controls stay inactive until the model is ready.
 
 ### `NuxtArGestureSurface` and `useNuxtArGestures()`
 

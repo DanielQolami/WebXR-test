@@ -3,6 +3,7 @@ import type { NuxtArModel } from "#nuxt-immersive-ar";
 
 const matildaModel = {
   src: "/models/matilda/matilda.glb",
+  iosSrc: "/models/matilda/Matilda.usdz",
   alt: "A full-height preview of the Matilda character",
   realWorldHeight: 1.68,
   placementOffset: { y: -0.02 },
